@@ -46,18 +46,19 @@
                     class="deck-card-item"
                   >
                   
-                  <!-- 1. 카드 상단: 좌측(연번 배지 + 제목) / 우측(1줄: 날짜, 2줄: 수정·삭제) -->
+                  <!-- 1. 카드 상단: 1번째 줄(좌측: 연번 / 우측: 년도 · 수정 · 닫기) + 2번째 줄(본문 텍스트) -->
                   <div class="deck-card-header">
-                    <div class="deck-card-title-group">
+                    <div class="deck-card-top-row">
                       <span class="deck-num-badge">No. {{ getSortedDecksByCategory(category).length - index }}</span>
-                      <div class="deck-card-title">{{ deck.title }}</div>
+
+                      <div class="deck-action-inline">
+                        <span class="deck-date-tag">{{ deck.log_date || 'N/A' }}</span>
+                        <button type="button" class="btn-card-edit" @click="setEditDeck(deck)">수정</button>
+                        <button type="button" class="btn-card-delete" @click="deleteDeckPost(deck.board_id)">X</button>
+                      </div>
                     </div>
 
-                    <div class="deck-action-stack">
-                      <span class="deck-date-tag">{{ deck.log_date || 'N/A' }}</span>
-                      <button class="btn-card-edit" @click="setEditDeck(deck)">수정</button>
-                      <button class="btn-card-delete" @click="deleteDeckPost(deck.board_id)">✕</button>
-                    </div>
+                    <div class="deck-card-title">{{ deck.title }}</div>
                   </div>
 
                   <!-- 2. 이미지 미리보기 (최대 3장) -->
@@ -970,13 +971,21 @@ export default {
   box-shadow: 0 4px 12px rgba(67, 56, 202, 0.1);
 }
 
-/* 카드 헤더 */
+/* 카드 헤더: 세로 배치 (1줄: 메타/액션바, 2줄: 본문 텍스트) */
 .deck-card-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* 1번째 줄: 좌측 연번 / 우측 년도·수정·닫기 */
+.deck-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
 }
 
 .deck-card-title-group {
@@ -1175,17 +1184,17 @@ export default {
   text-align: left !important;
 }
 
-/* 좌측 연번 배지 (딥 인디고 포인트) */
+/* 좌측 연번 배지 */
 .deck-num-badge {
-  background-color: #312e81;
-  color: #ffffff;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  color: #312e81;
+  font-size: 12px;
   font-weight: 800;
-  padding: 2px 5px;
-  border-radius: 6px;
+  padding: 2px 0;
+  line-height: 1.3;
   white-space: nowrap;
   flex-shrink: 0;
-  line-height: 1.4;
 }
 
 .deck-card-title {
@@ -1199,7 +1208,7 @@ export default {
   flex: 1;
 }
 
-/* 우측: 날짜 + 수정 + 삭제 버튼 그룹 */
+/* 우측: 날짜 + 수정 + 닫기 버튼 그룹 */
 .deck-action-inline {
   display: flex;
   align-items: center;
@@ -1207,30 +1216,32 @@ export default {
   flex-shrink: 0;
 }
 
-/* [수정] 버튼과 높이·스타일을 통일한 날짜 태그 */
+/* 날짜 태그 (높이·곡률 통일) */
 .deck-date-tag {
   display: inline-flex;
   align-items: center;
-  color: #3730a3;            /* 진한 인디고 텍스트 */
+  color: #4338ca;
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 5px;        /* 수정/삭제 버튼과 동일한 곡률 */
+  padding: 2px 4px;
   line-height: 1.3;
   white-space: nowrap;
 }
 
-/* 수정 버튼 (날짜 태그와 높이·곡률 통일) */
+/* 수정 버튼 */
 .btn-card-edit {
+  display: inline-flex;
+  align-items: center;
   background: #ffffff;
   border: 1px solid #c7d2fe;
   color: #4338ca;
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 4px;
+  padding: 2px 7px;
   border-radius: 5px;
   line-height: 1.3;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s;
 }
 .btn-card-edit:hover {
@@ -1238,22 +1249,40 @@ export default {
   border-color: #818cf8;
 }
 
-/* 삭제 버튼 (높이·곡률 통일) */
+/* 닫기(삭제) 버튼 */
 .btn-card-delete {
+  display: inline-flex;
+  align-items: center;
   background: #ffffff;
   border: 1px solid #fecaca;
-  color: #ef4444;
+  color: #dc2626;
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 4px;
+  padding: 2px 7px;
   border-radius: 5px;
   line-height: 1.3;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s;
 }
 .btn-card-delete:hover {
   background: #fee2e2;
+  border-color: #f87171;
 }
+
+/* 2번째 줄: 본문 텍스트 (전체 너비 사용) */
+.deck-card-title {
+  font-weight: 800;
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  text-align: left;
+  word-break: break-word;
+  width: 100%;
+}
+
+
 /* 🎯 배지가 밋밋하지 않게 펄스 효과 추가 */
 @keyframes pulse-glow {
   0% { transform: scale(1); opacity: 1; }
