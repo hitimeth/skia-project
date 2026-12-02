@@ -21,6 +21,16 @@
               [{{ deck.category }}][{{ deck.log_date }}] {{ deck.title }}
             </option>
           </select>
+          <!-- 덱 저장 버튼 -->
+          <!-- [수정] 항상 새 덱으로 저장하는 버튼 -->
+          <button
+            type="button"
+            class="copy-team-btn"
+            :disabled="isSavingDeck"
+            @click="saveCurrentDeckToBoard"
+          >
+            {{ isSavingDeck ? '저장 중...' : '💾 New저장' }}
+          </button>
         </div>
         
         <div class="input-group">
@@ -42,7 +52,19 @@
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === 1 }" @click="selectStatusTeam(1)">
             <div class="team-title-banner alliance">
               <h3>🛡️ 팀 1 <span class="char-count">({{ getTeamCharCount(1) }}/48)</span></h3>
-              <div style="display: flex; gap: 4px;" @click.stop>
+              <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
+                <span
+                  draggable="true"
+                  @dragstart="onCameraDragStart($event, 1)"
+                  @dragend="onCameraDragEnd"
+                  title="전장 칸으로 드래그하여 카메라 위치 이동"
+                  style="cursor: grab; font-size: 14px; padding: 0 2px; user-select: none;"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </span>
                 <button class="copy-team-btn" @click="copyTeamDeckCode(1)">{{ texts.arena.teamCopyBtn }}</button>
                 <button class="clear-team-btn" @click="clearTeam(1)">{{ texts.arena.teamClearBtn }}</button>
               </div>
@@ -62,6 +84,31 @@
                   <rect v-else-if="range.shape === '사각형' && range.width > 0" :x="range.drawX" :y="range.drawY - (range.height / 2)" :width="range.width" :height="range.height" :fill="range.color" fill-opacity="0.22" :stroke="range.color" stroke-width="1.5" />
                 </g>
               </svg>
+
+              <!-- 강림 전장 위 카메라 마커 -->
+              <div 
+                v-if="cameraPositions && cameraPositions[1]" 
+                class="camera-marker"
+                draggable="true"
+                @dragstart="onCameraDragStart($event, 1)"
+                @dragend="onCameraDragEnd"
+                :style="{
+                  position: 'absolute',
+                  left: `${cameraPositions[1].left}px`,
+                  top: `${cameraPositions[1].top}px`,
+                  transform: 'translate(2px, 2px)',
+                  zIndex: 100,
+                  cursor: 'grab',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="filter: drop-shadow(0px 1px 2px rgba(255, 255, 255, 0.8)); pointer-events: none;">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </div>
      
               <div class="team-box">
                 <div v-for="char in activeChars(1)" :key="char.instanceId" class="char-card" :class="{ 'selected-hero': selectedHeroName === char.name }" :id="'char-' + char.instanceId" draggable="true" @dragstart="onDragStart($event, char, 1)" @drag="onDragging" @click.stop="handleHeroSelect(char, 1)" @contextmenu.prevent="removeHero(char, 1)" :title="`${char.name}`" :style="{ top: char.position.top + 'px', left: char.position.left + 'px', borderColor: char.color || '#3b82f6' }">
@@ -122,7 +169,19 @@
           <div class="team-arena-section reverse-team" :class="{ 'active-team-focus': activeStatusTab === '1_reverse' }" @click="selectStatusTeam('1_reverse')">
             <div class="team-title-banner alliance reverse-banner">
               <h3>🛡️ 팀 1_r <span class="char-count">({{ getTeamCharCount('1_reverse') }}/48)</span></h3>
-              <div style="display: flex; gap: 4px;" @click.stop>
+              <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
+                <span
+                  draggable="true"
+                  @dragstart="onCameraDragStart($event, 1)"
+                  @dragend="onCameraDragEnd"
+                  title="전장 칸으로 드래그하여 카메라 위치 이동"
+                  style="cursor: grab; font-size: 14px; padding: 0 2px; user-select: none;"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </span>
                 <button class="copy-team-btn" @click="copyToReverseTeam(1)">{{ texts.arena.teamCopyBtn }}</button>
                 <button class="clear-team-btn" @click="clearTeam('1_reverse')">{{ texts.arena.teamClearBtn }}</button>
               </div>
@@ -150,7 +209,19 @@
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === teamNo }" @click="selectStatusTeam(teamNo)">
             <div class="team-title-banner alliance">
               <h3>🛡️ 팀 {{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
-              <div style="display: flex; gap: 4px;" @click.stop>
+              <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
+                <span
+                  draggable="true"
+                  @dragstart="onCameraDragStart($event, teamNo)"
+                  @dragend="onCameraDragEnd"
+                  title="전장 칸으로 드래그하여 카메라 위치 이동"
+                  style="cursor: grab; font-size: 14px; padding: 0 2px; user-select: none;"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </span>
                 <button class="copy-team-btn" @click="copyTeamDeckCode(teamNo)">{{ texts.arena.teamCopyBtn }}</button>
                 <button class="clear-team-btn" @click="clearTeam(teamNo)">{{ texts.arena.teamClearBtn }}</button>
               </div>
@@ -170,6 +241,32 @@
                   <rect v-else-if="range.shape === '사각형' && !range.isForward && range.width > 0" :x="range.drawX - (range.width / 2)" :y="range.drawY - (range.height / 2)" :width="range.width" :height="range.height" :fill="range.color" fill-opacity="0.22" :stroke="range.color" stroke-width="1.5" />
                 </g>
               </svg>
+
+              <!-- 천상결투장 전장 위 카메라 마커 -->
+              <div 
+                v-if="cameraPositions && cameraPositions[teamNo]" 
+                class="camera-marker"
+                draggable="true"
+                @dragstart="onCameraDragStart($event, teamNo)"
+                @dragend="onCameraDragEnd"
+                :style="{
+                  position: 'absolute',
+                  left: `${cameraPositions[teamNo].left}px`,
+                  top: `${cameraPositions[teamNo].top}px`,
+                  transform: 'translate(2px, 2px)',
+                  zIndex: 100,
+                  cursor: 'grab',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="filter: drop-shadow(0px 1px 2px rgba(255, 255, 255, 0.8)); pointer-events: none;">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </div>
+
               <div class="team-box">
                 <div v-for="char in activeChars(teamNo)" :key="char.instanceId" class="char-card" :class="{ 'selected-hero': selectedHeroName === char.name }" :id="'char-' + char.instanceId" draggable="true" @dragstart="onDragStart($event, char, teamNo)" @drag="onDragging" @click.stop="handleHeroSelect(char, teamNo)" @contextmenu.prevent="removeHero(char, teamNo)" :title="`${char.name}`" :style="{ top: char.position.top + 'px', left: char.position.left + 'px', borderColor: char.color || '#3b82f6' }">
                   <div class="avatar-box">
@@ -214,7 +311,19 @@
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === teamNo }" @click="selectStatusTeam(teamNo)">
             <div class="team-title-banner alliance">
               <h3>🛡️ 팀 {{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
-              <div style="display: flex; gap: 4px;" @click.stop>
+              <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
+                <span
+                  draggable="true"
+                  @dragstart="onCameraDragStart($event, teamNo)"
+                  @dragend="onCameraDragEnd"
+                  title="전장 칸으로 드래그하여 카메라 위치 이동"
+                  style="cursor: grab; font-size: 14px; padding: 0 2px; user-select: none;"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </span>
                 <button class="copy-team-btn" @click="copyTeamDeckCode(teamNo)">{{ texts.arena.teamCopyBtn }}</button>
                 <button class="clear-team-btn" @click="clearTeam(teamNo)">{{ texts.arena.teamClearBtn }}</button>
               </div>
@@ -690,7 +799,9 @@ const {
   selectedHeroDetail,
   isLoadingHeroDetail,
   getBuffsByCategory,
-  handleHeroSelect
+  handleHeroSelect,
+  isSavingDeck,
+  saveCurrentDeckToBoard
 } = useDeckBuild(cfg);
 
 const headerText = computed(() => texts.header[props.boardCategory] || texts.header.nightmare);

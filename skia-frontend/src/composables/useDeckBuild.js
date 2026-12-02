@@ -42,6 +42,8 @@ export function useDeckBuild({
 
   const isMounted = ref(false);
   const draggingCameraTeam = ref(null);
+  const localCameraGridPositions = ref({});
+  const cameraPositions = ref({});
 
   // =========================================================================
   // 🏷️ 코드 접두사 + 약어 기반 해시태그(7종) 분류 헬퍼
@@ -95,12 +97,11 @@ export function useDeckBuild({
   const activeChars = (teamNo) => teams.value[teamNo]?.filter(char => char.grid != null) || [];
   const getTeamCharCount = (teamNo) => activeChars(teamNo).length;
 
-  // 💡 새로 추가: 현재 보드 모드에 맞는 유효 팀 목록만 반환
+  // 현재 보드 모드에 맞는 유효 팀 목록만 반환 (TIN 잔류 버그 방지)
   const activeTeamKeys = computed(() =>
     boardCategory === 'descent' ? [1, '1_reverse'] : [1, 2, 3]
   );
 
-  // 💡 수정: [1, 2, 3, '1_reverse'] 대신 activeTeamKeys.value 사용
   const placedHeroIds = computed(() => {
     const ids = new Set();
     activeTeamKeys.value.forEach(teamNo => {
@@ -127,6 +128,15 @@ export function useDeckBuild({
   const isHeroPlaced = (heroId) => {
     if (!heroId) return false;
     return placedHeroIds.value.has(String(heroId).toUpperCase());
+  };
+
+  const getCodeName = (code) => {
+    if (!code) return '';
+    const cleanCode = String(code).trim().toUpperCase();
+    const found = Array.isArray(commonCodes.value)
+      ? commonCodes.value.find(c => String(c.code_id).trim().toUpperCase() === cleanCode)
+      : null;
+    return found?.code_name_short || found?.code_name || code;
   };
 
   // 등급별 필터링된 영웅 보관함
@@ -317,6 +327,81 @@ export function useDeckBuild({
     return colIndexFromRight * gridRows + row;
   };
 
+  // =========================================================================
+  // 📷 카메라 위치 계산 및 픽셀 매핑
+  // =========================================================================
+  // [수정] 덱 코드에 #이 있거나 사용자가 직접 📷를 드래그해 놓은 경우에만 카메라 좌표 반환 (없으면 숨김)
+  const teamCameraGridPositions = computed(() => {
+    const result = {};
+    const deckData = selectedBoardDeck.value;
+    const maxCells = gridRows * gridCols;
+
+    [1, 2, 3].forEach(teamNo => {
+      // 1순위: 사용자가 직접 드래그해서 놓은 카메라 위치
+      let rawPos = localCameraGridPositions.value[teamNo] || '';
+
+      // 2순위: 불러온 덱 데이터에 # 또는 cameraPosition 값이 있는 경우만 추출
+      if (!rawPos && deckData) {
+        rawPos = deckData[`cameraPosition${teamNo}`] || deckData[`camera_pos${teamNo}`] || '';
+        if (!rawPos) {
+          const contentStr = deckData[`deck_content${teamNo}`] || '';
+          const match = String(contentStr).match(/#([A-Z])/i);
+          if (match && match[1]) rawPos = match[1];
+        }
+        if (!rawPos && teamNo === 1) {
+          rawPos = deckData.cameraPosition || deckData.camera_pos || '';
+        }
+      }
+
+      // 카메라 위치 지정이 전혀 없으면 이 팀은 카메라를 표시하지 않음
+      if (!rawPos) return;
+
+      const pos = String(rawPos).replace('#', '').trim().toUpperCase();
+      const letterIndex = pos.charCodeAt(0) - 65;
+
+      if (letterIndex >= 0 && letterIndex < maxCells) {
+        const colFromRight = Math.floor(letterIndex / gridRows);
+        const row = letterIndex % gridRows;
+        const col = (gridCols - 1) - colFromRight;
+        const domIndex = row * gridCols + col;
+
+        result[teamNo] = { row, col, index: domIndex };
+      }
+    });
+
+    return result;
+  });
+
+  const updateCameraPixelPosition = () => {
+    const gridPositions = teamCameraGridPositions.value;
+    const newPositions = {};
+
+    [1, 2, 3].forEach(teamNo => {
+      const gridPos = gridPositions[teamNo];
+      if (!gridPos) return;
+
+      const arenaEl = arenaRefs.value ? arenaRefs.value[teamNo] : null;
+      if (!arenaEl) return;
+
+      const cells = arenaEl.querySelectorAll('.grid-cell, .board-cell, .cell');
+      const targetCell = cells[gridPos.index] || (arenaEl.children ? arenaEl.children[gridPos.index] : null);
+      if (!targetCell) return;
+
+      const arenaRect = arenaEl.getBoundingClientRect();
+      const cellRect = targetCell.getBoundingClientRect();
+
+      newPositions[teamNo] = {
+        left: cellRect.left - arenaRect.left,
+        top: cellRect.top - arenaRect.top
+      };
+    });
+
+    cameraPositions.value = newPositions;
+  };
+
+  // =========================================================================
+  // 🧩 덱 코드 파싱 & 불러오기
+  // =========================================================================
   const handleDeckCodeParse = async (code, teamNo) => {
     if (!code) return [];
     const cleanCode = String(code).trim().replace(/\s/g, '');
@@ -327,6 +412,7 @@ export function useDeckBuild({
 
     while (cursor < cleanCode.length && slots.length < maxSlotCount) {
       const char = cleanCode[cursor];
+      if (char === '#') break; // 카메라 코드 시작 시 영웅 슬롯 파싱 종료
       if (char === '.') {
         slots.push(null);
         cursor += 1;
@@ -394,7 +480,6 @@ export function useDeckBuild({
     teams.value[1] = await handleDeckCodeParse(deck_content1, 1);
     teams.value[2] = await handleDeckCodeParse(deck_content2, 2);
     teams.value[3] = await handleDeckCodeParse(deck_content3, 3);
-    // 강림(descent) 모드일 때만 1_reverse 데이터 생성
     teams.value['1_reverse'] = boardCategory === 'descent'
       ? await handleDeckCodeParse(deck_content1, '1_reverse')
       : [];
@@ -404,6 +489,9 @@ export function useDeckBuild({
     updateCameraPixelPosition();
   };
 
+  // =========================================================================
+  // 🖱️ 드래그 & 드롭 처리
+  // =========================================================================
   const onDragStart = (event, char, teamNo) => {
     draggingChar.value = char;
     draggingFromTeam.value = teamNo;
@@ -453,9 +541,7 @@ export function useDeckBuild({
       localCameraGridPositions.value[teamNo] = cameraChar;
 
       await nextTick();
-      if (typeof updateCameraPixelPosition === 'function') {
-        updateCameraPixelPosition();
-      }
+      updateCameraPixelPosition();
 
       draggingCameraTeam.value = null;
       return;
@@ -465,7 +551,7 @@ export function useDeckBuild({
 
     const isHeroAlreadyInAnyTeam = (charId) => {
       const targetId = String(charId).toUpperCase();
-      return [1, 2, 3, '1_reverse'].some(tNo =>
+      return activeTeamKeys.value.some(tNo =>
         (teams.value[tNo] || []).some(c => String(c.id || c.char_id).toUpperCase() === targetId)
       );
     };
@@ -565,7 +651,6 @@ export function useDeckBuild({
   const clearTeam = (teamNo) => {
     if (!confirm(`팀 ${teamNo}의 배치를 초기화하시겠습니까?`)) return;
     teams.value[teamNo] = [];
-    // 강림 모드가 아닐 때 팀 1을 비우면 잔여 '1_reverse'도 함께 초기화
     if (teamNo === 1 && boardCategory !== 'descent') {
       teams.value['1_reverse'] = [];
     }
@@ -575,7 +660,7 @@ export function useDeckBuild({
 
   // 하단 현황판 포커스 팀 & 해시태그 탭 상태
   const activeStatusTab = ref(1);
-  const activeBoardType = ref('CRIT_RES'); // 'CRIT_RES', 'DAMAGE', 'ETC', 'DMG_DEALT', 'CC_SYNERGY', 'DEBUFF', 'UTIL', 'INFO'
+  const activeBoardType = ref('CRIT_RES');
 
   const selectStatusTeam = (teamNo) => {
     activeStatusTab.value = teamNo;
@@ -589,10 +674,14 @@ export function useDeckBuild({
   const getHeroImage = (id) => id ? `${BASE_URL}/uploads/chars/${String(id).toUpperCase()}.jpg` : 'https://placehold.co/36?text=No+Img';
   const handleImageError = (e) => { e.target.src = 'https://placehold.co/36?text=No+Img'; };
 
-  const copyTeamDeckCode = async (teamNo) => {
-    const gridCodeArray = Array(gridRows * gridCols).fill('.');
+  // =========================================================================
+  // 📋 덱 코드 생성 / 복사 / 게시판 저장
+  // =========================================================================
+  const buildTeamDeckCode = (teamNo) => {
     const targetTeam = teams.value ? (teams.value[teamNo] || []) : [];
+    if (targetTeam.length === 0) return '';
 
+    const gridCodeArray = Array(gridRows * gridCols).fill('.');
     targetTeam.forEach(char => {
       if (char && char.grid && char.id) {
         const idx = getIndexFromGrid(char.grid.row, char.grid.col);
@@ -603,10 +692,10 @@ export function useDeckBuild({
     });
 
     let deckCode = gridCodeArray.join('');
-    let rawPos = '';
+    let rawPos = localCameraGridPositions.value[teamNo] || '';
     const deckData = selectedBoardDeck.value;
 
-    if (deckData) {
+    if (!rawPos && deckData) {
       rawPos = deckData[`cameraPosition${teamNo}`] ||
                deckData[`camera_pos${teamNo}`] ||
                deckData[`cameraPosition`] ||
@@ -623,6 +712,12 @@ export function useDeckBuild({
       const cameraLetter = String(rawPos).replace('#', '').trim().toUpperCase();
       if (cameraLetter) deckCode += `#${cameraLetter}`;
     }
+
+    return deckCode;
+  };
+
+  const copyTeamDeckCode = async (teamNo) => {
+    const deckCode = buildTeamDeckCode(teamNo) || Array(gridRows * gridCols).fill('.').join('');
 
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -680,8 +775,8 @@ export function useDeckBuild({
     let deckCode = gridCodeArray.join('');
 
     const deckData = selectedBoardDeck.value;
-    let rawPos = '';
-    if (deckData) {
+    let rawPos = localCameraGridPositions.value[sourceTeamNo] || '';
+    if (!rawPos && deckData) {
       rawPos = deckData[`cameraPosition${sourceTeamNo}`] ||
                deckData[`camera_pos${sourceTeamNo}`] ||
                deckData.cameraPosition ||
@@ -704,10 +799,74 @@ export function useDeckBuild({
       } else {
         copyToClipboardFallback(deckCode);
       }
-      if (typeof calculateAllRanges === 'function') calculateAllRanges();
+      calculateAllRanges();
       alert(`팀 ${sourceTeamNo} 덱 복사! (${deckCode})`);
     } catch (err) {
       console.error('클립보드 복사 실패:', err);
+    }
+  };
+
+  const isSavingDeck = ref(false);
+
+// [수정] 기존 덱을 수정하지 않고 무조건 새 덱으로 등록(POST)
+  const saveCurrentDeckToBoard = async () => {
+    if (isSavingDeck.value) return;
+
+    const code1 = buildTeamDeckCode(1);
+    const code2 = buildTeamDeckCode(2);
+    const code3 = buildTeamDeckCode(3);
+
+    if (!code1 && !code2 && !code3) {
+      alert('저장할 영웅이 전장에 배치되어 있지 않습니다.');
+      return;
+    }
+
+    const defaultCategoryMap = {
+      nightmare: '깊은밤의악몽',
+      celestial: '천상결투장',
+      descent: '강림의날'
+    };
+
+    const existingDeck = selectedBoardDeck.value;
+    // 기존 덱을 불러온 상태면 제목 뒤에 '(사본)'을 기본 제안해서 구분하기 쉽게 처리
+    const defaultTitle = existingDeck ? `${existingDeck.title} (사본)` : '';
+    const inputTitle = prompt('새로 저장할 덱 제목을 입력하세요:', defaultTitle);
+
+    if (inputTitle === null) return;
+    if (!inputTitle.trim()) {
+      alert('덱 제목을 입력해 주세요.');
+      return;
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+
+    const formData = new FormData();
+    formData.append('title', inputTitle.trim());
+    formData.append('category', existingDeck?.category || defaultCategoryMap[boardCategory] || '깊은밤의악몽');
+    formData.append('log_date', todayStr);
+    formData.append('deck_content1', code1);
+    formData.append('deck_content2', code2);
+    formData.append('deck_content3', code3);
+
+    try {
+      isSavingDeck.value = true;
+      // 기존 덱 유무와 상관없이 무조건 신규 등록(POST)
+      const res = await axios.post(`${BASE_URL}/api/decks`, formData);
+
+      if (res.data?.success) {
+        alert('새 덱이 공유 게시판에 저장되었습니다! (기존 덱은 그대로 유지됩니다)');
+        await fetchBoardDecks();
+        if (res.data?.data?.board_id) {
+          const saved = boardDecks.value.find(d => d.board_id === res.data.data.board_id);
+          if (saved) selectedBoardDeck.value = saved;
+        }
+      }
+    } catch (err) {
+      console.error('덱 저장 실패:', err);
+      alert('덱 저장 중 오류가 발생했습니다.');
+    } finally {
+      isSavingDeck.value = false;
     }
   };
 
@@ -754,7 +913,7 @@ export function useDeckBuild({
       };
     });
 
-    [1, 2, 3, '1_reverse'].forEach(teamNo => {
+    activeTeamKeys.value.forEach(teamNo => {
       if (!teams.value || !teams.value[teamNo]) return;
       teams.value[teamNo].forEach(char => {
         if (!char.grid || !char.buffs) return;
@@ -763,7 +922,6 @@ export function useDeckBuild({
           const code = String(buff.effect_code || '').trim().toUpperCase();
           if (!code) return;
 
-          // 아군 적용 버프(TGT02)이거나 적군 디버프/상태이상(SDB/DOT/CCC/디버프)인 경우 집계
           const isDebuffCode = code.startsWith('SDB') || code.startsWith('DOT') || code.startsWith('CCC') || buff.effect_type === '디버프';
           const isTeamBuff = buff.target_code === 'TGT02' || code.startsWith('STB') || code.startsWith('DGB') || code.startsWith('SYG') || code.startsWith('UTC');
 
@@ -809,7 +967,6 @@ export function useDeckBuild({
     return numericStr ? parseFloat(numericStr) : 0;
   };
 
-  // 선택된 팀(activeStatusTab) + 선택된 해시태그(activeBoardType)에 맞는 현황판 아이템 목록
   const filteredBoardEffectList = computed(() => {
     if (activeBoardType.value === 'INFO') return [];
     return allEffectGroupedList.value
@@ -821,6 +978,9 @@ export function useDeckBuild({
       });
   });
 
+  // =========================================================================
+  // 🎯 공격 사거리 SVG 계산
+  // =========================================================================
   function getArcPath(x, y, radius, startAngle, endAngle) {
     const numX = Number(x);
     const numY = Number(y);
@@ -842,7 +1002,7 @@ export function useDeckBuild({
 
     if (isNaN(x1) || isNaN(y1) || isNaN(x2) || isNaN(y2)) return '';
 
-    const largeArcFlag = numEnd - numStart <= 180 ? "0" : "1";
+    const largeArcFlag = numEnd - numStart <= 180 ? '0' : '1';
     return `M ${numX} ${numY} L ${x1} ${y1} A ${numRad} ${numRad} 0 ${largeArcFlag} 1 ${x2} ${y2} Z`;
   }
 
@@ -1031,83 +1191,6 @@ export function useDeckBuild({
     computedRanges.value = newComputedRanges;
   };
 
-  const localCameraGridPositions = ref({});
-
-  const teamCameraGridPositions = computed(() => {
-    const result = {};
-    const deckData = selectedBoardDeck.value;
-    if (!deckData) return result;
-
-    [1, 2, 3].forEach(teamNo => {
-      let rawPos = localCameraGridPositions.value[teamNo] || '';
-      if (!rawPos && deckData) {
-        rawPos = deckData[`cameraPosition${teamNo}`] || deckData[`camera_pos${teamNo}`] || '';
-        if (!rawPos) {
-          const contentStr = deckData[`deck_content${teamNo}`] || '';
-          const match = String(contentStr).match(/#([A-Y])/i);
-          if (match && match[1]) rawPos = match[1];
-        }
-        if (!rawPos && teamNo === 1) {
-          rawPos = deckData.cameraPosition || deckData.camera_pos || '';
-        }
-      }
-
-      if (!rawPos) return;
-      const pos = String(rawPos).replace('#', '').trim().toUpperCase();
-      if (!pos) return;
-
-      const letterIndex = pos.charCodeAt(0) - 65;
-      if (letterIndex < 0 || letterIndex >= 25) return;
-
-      const colFromRight = Math.floor(letterIndex / 5);
-      const row = letterIndex % 5;
-      const col = 4 - colFromRight;
-      const domIndex = row * 5 + col;
-
-      result[teamNo] = { row, col, index: domIndex };
-    });
-
-    return result;
-  });
-
-  const cameraPositions = ref({});
-
-  const updateCameraPixelPosition = () => {
-    const gridPositions = teamCameraGridPositions.value;
-    const newPositions = {};
-
-    [1, 2, 3].forEach(teamNo => {
-      const gridPos = gridPositions[teamNo];
-      if (!gridPos) return;
-
-      const arenaEl = arenaRefs.value ? arenaRefs.value[teamNo] : null;
-      if (!arenaEl) return;
-
-      const cells = arenaEl.querySelectorAll('.grid-cell, .board-cell, .cell');
-      const targetCell = cells[gridPos.index] || (arenaEl.children ? arenaEl.children[gridPos.index] : null);
-      if (!targetCell) return;
-
-      const arenaRect = arenaEl.getBoundingClientRect();
-      const cellRect = targetCell.getBoundingClientRect();
-
-      newPositions[teamNo] = {
-        left: cellRect.left - arenaRect.left,
-        top: cellRect.top - arenaRect.top
-      };
-    });
-
-    cameraPositions.value = newPositions;
-  };
-
-  const getCodeName = (code) => {
-    if (!code) return '';
-    const cleanCode = String(code).trim().toUpperCase();
-    const found = Array.isArray(commonCodes.value)
-      ? commonCodes.value.find(c => String(c.code_id).trim().toUpperCase() === cleanCode)
-      : null;
-    return found?.code_name_short || found?.code_name || code;
-  };
-
   const checkAdminAuth = async () => {
     try {
       const userData = localStorage.getItem('user');
@@ -1120,9 +1203,9 @@ export function useDeckBuild({
     }
   };
 
-  // 해시태그별 효과 그룹 내부 미니 페이지네이션 상태 (effectCode -> pageIndex)
+  // 해시태그별 효과 그룹 내부 미니 페이지네이션 상태
   const effectGroupPages = ref({});
-  const HEROES_PER_PAGE = 7; // 한 페이지에 표시할 영웅 카드 수 (박스 너비에 맞춰 6~8 조절 가능)
+  const HEROES_PER_PAGE = 7;
 
   const getEffectGroupPage = (effectKey) => {
     return effectGroupPages.value[effectKey] || 0;
@@ -1149,7 +1232,6 @@ export function useDeckBuild({
     return Math.ceil(list.length / HEROES_PER_PAGE);
   };
 
-  // 해시태그 탭 변경 또는 검색어 입력 시 페이지 번호 0으로 초기화
   watch([heroPoolFilter, heroSearchKeyword], () => {
     effectGroupPages.value = {};
   });
@@ -1273,16 +1355,19 @@ export function useDeckBuild({
     await fetchBuffPool();
     await checkAdminAuth();
     isMounted.value = true;
+    await nextTick();
     calculateAllRanges();
     updateCameraPixelPosition();
   });
 
   watch(
-    () => selectedBoardDeck.value?.id || selectedBoardDeck.value?.deck_seq || selectedBoardDeck.value,
+    () => selectedBoardDeck.value?.board_id || selectedBoardDeck.value?.id || selectedBoardDeck.value,
     async (newVal) => {
       localCameraGridPositions.value = {};
-      if (!isMounted.value || !newVal) {
-        cameraPositions.value = {};
+      if (!isMounted.value) return;
+      if (!newVal) {
+        await nextTick();
+        updateCameraPixelPosition();
         return;
       }
       await loadSelectedBoardDeck();
@@ -1335,6 +1420,8 @@ export function useDeckBuild({
     handleImageError,
     copyTeamDeckCode,
     copyToReverseTeam,
+    isSavingDeck,
+    saveCurrentDeckToBoard,
     filteredBoardEffectList,
     cameraPositions,
     selectedHeroDetail,
