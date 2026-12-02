@@ -95,9 +95,15 @@ export function useDeckBuild({
   const activeChars = (teamNo) => teams.value[teamNo]?.filter(char => char.grid != null) || [];
   const getTeamCharCount = (teamNo) => activeChars(teamNo).length;
 
+  // 💡 새로 추가: 현재 보드 모드에 맞는 유효 팀 목록만 반환
+  const activeTeamKeys = computed(() =>
+    boardCategory === 'descent' ? [1, '1_reverse'] : [1, 2, 3]
+  );
+
+  // 💡 수정: [1, 2, 3, '1_reverse'] 대신 activeTeamKeys.value 사용
   const placedHeroIds = computed(() => {
     const ids = new Set();
-    [1, 2, 3, '1_reverse'].forEach(teamNo => {
+    activeTeamKeys.value.forEach(teamNo => {
       (teams.value[teamNo] || []).forEach(char => {
         const id = char.id || char.char_id;
         if (char.grid && id) ids.add(String(id).toUpperCase());
@@ -388,7 +394,10 @@ export function useDeckBuild({
     teams.value[1] = await handleDeckCodeParse(deck_content1, 1);
     teams.value[2] = await handleDeckCodeParse(deck_content2, 2);
     teams.value[3] = await handleDeckCodeParse(deck_content3, 3);
-    teams.value['1_reverse'] = await handleDeckCodeParse(deck_content1, '1_reverse');
+    // 강림(descent) 모드일 때만 1_reverse 데이터 생성
+    teams.value['1_reverse'] = boardCategory === 'descent'
+      ? await handleDeckCodeParse(deck_content1, '1_reverse')
+      : [];
 
     await nextTick();
     calculateAllRanges();
@@ -556,6 +565,10 @@ export function useDeckBuild({
   const clearTeam = (teamNo) => {
     if (!confirm(`팀 ${teamNo}의 배치를 초기화하시겠습니까?`)) return;
     teams.value[teamNo] = [];
+    // 강림 모드가 아닐 때 팀 1을 비우면 잔여 '1_reverse'도 함께 초기화
+    if (teamNo === 1 && boardCategory !== 'descent') {
+      teams.value['1_reverse'] = [];
+    }
     selectedHeroName.value = null;
     calculateAllRanges();
   };
