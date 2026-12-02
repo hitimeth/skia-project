@@ -60,6 +60,9 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // 📡 [B 구역] 유저 추천 덱 공유 게시판 API
 // ==========================================
 
+
+
+
 // 1. 전체 덱 목록 조회 (최신 등록순)
 app.get('/api/decks', async (req, res) => {
   try {
@@ -72,7 +75,6 @@ app.get('/api/decks', async (req, res) => {
     res.status(500).json({ error: '게시판 조회 중 오류가 발생했습니다.' });
   }
 });
-
 
 // 📡 로그인 라우트 (정상 유지)
 app.post('/api/login', async (req, res) => {
@@ -702,16 +704,39 @@ app.get('/api/decks', async (req, res) => {
   }
 });
 
+// 이미지 3개 필드 설정
+const deckUploadFields = upload.fields([
+  { name: 'deckImage1', maxCount: 1 },
+  { name: 'deckImage2', maxCount: 1 },
+  { name: 'deckImage3', maxCount: 1 }
+]);
+
 // 🎯 4. 신규 덱 등록 (POST)
-app.post('/api/decks', upload.single('deckImage'), async (req, res) => {
+app.post('/api/decks', deckUploadFields, async (req, res) => {
   try {
     const { title, category, log_date, deck_content1, deck_content2, deck_content3 } = req.body;
-    const image_url = req.file ? `/uploads/${req.file.filename}` : null;
+    const files = req.files || {};
+
+    const image_url = files.deckImage1?.[0] ? `/uploads/${files.deckImage1[0].filename}` : null;
+    const image_url2 = files.deckImage2?.[0] ? `/uploads/${files.deckImage2[0].filename}` : null;
+    const image_url3 = files.deckImage3?.[0] ? `/uploads/${files.deckImage3[0].filename}` : null;
+
     const queryText = `
-      INSERT INTO skia_deck_share_board (title, category, log_date, deck_content1, deck_content2, deck_content3, image_url)
-      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *
+      INSERT INTO skia_deck_share_board 
+        (title, category, log_date, deck_content1, deck_content2, deck_content3, image_url, image_url2, image_url3)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *
     `;
-    const values = [title, category, log_date, deck_content1 || null, deck_content2 || null, deck_content3 || null, image_url];
+    const values = [
+      title,
+      category,
+      log_date,
+      deck_content1 || null,
+      deck_content2 || null,
+      deck_content3 || null,
+      image_url,
+      image_url2,
+      image_url3
+    ];
     const result = await pool.query(queryText, values);
     res.json({ success: true, data: result.rows[0] });
   } catch (err) {
@@ -720,27 +745,50 @@ app.post('/api/decks', upload.single('deckImage'), async (req, res) => {
   }
 });
 
-
 // 🎯 5. 덱 수정 (PUT)
-// (:board_id가 들어간 주소는 최하단에 배치하여 다른 텍스트 주소 호출을 방해하지 않게 합니다.)
-app.put('/api/decks/:board_id', upload.single('deckImage'), async (req, res) => {
+app.put('/api/decks/:board_id', deckUploadFields, async (req, res) => {
   const { board_id } = req.params;
 
-  // 💡 숫자가 아닌 텍스트가 파라미터로 넘어올 경우를 완벽하게 차단합니다.
   const parsedBoardId = parseInt(board_id, 10);
   if (isNaN(parsedBoardId)) {
     return res.status(400).json({ error: '올바르지 않은 게시글 번호 형식입니다.' });
   }
 
   try {
-    const { title, category, log_date, deck_content1, deck_content2, deck_content3, existing_image_url } = req.body;
-    const image_url = req.file ? `/uploads/${req.file.filename}` : existing_image_url;
+    const {
+      title, category, log_date,
+      deck_content1, deck_content2, deck_content3,
+      existing_image_url, existing_image_url2, existing_image_url3
+    } = req.body;
+
+    const files = req.files || {};
+
+    // 새 파일이 올라왔으면 새 경로 사용, 없으면 기존 경로 유지 (삭제 시 빈 문자열이 오므로 null 처리)
+    const image_url = files.deckImage1?.[0]
+      ? `/uploads/${files.deckImage1[0].filename}`
+      : (existing_image_url || null);
+
+    const image_url2 = files.deckImage2?.[0]
+      ? `/uploads/${files.deckImage2[0].filename}`
+      : (existing_image_url2 || null);
+
+    const image_url3 = files.deckImage3?.[0]
+      ? `/uploads/${files.deckImage3[0].filename}`
+      : (existing_image_url3 || null);
+
     const queryText = `
       UPDATE skia_deck_share_board 
-      SET title = $1, category = $2, log_date = $3, deck_content1 = $4, deck_content2 = $5, deck_content3 = $6, image_url = $7
-      WHERE board_id = $8
+      SET title = $1, category = $2, log_date = $3, 
+          deck_content1 = $4, deck_content2 = $5, deck_content3 = $6, 
+          image_url = $7, image_url2 = $8, image_url3 = $9
+      WHERE board_id = $10
     `;
-    await pool.query(queryText, [title, category, log_date, deck_content1, deck_content2, deck_content3, image_url, parsedBoardId]);
+    await pool.query(queryText, [
+      title, category, log_date,
+      deck_content1, deck_content2, deck_content3,
+      image_url, image_url2, image_url3,
+      parsedBoardId
+    ]);
     res.json({ success: true, message: '성공적으로 수정되었습니다.' });
   } catch (err) {
     console.error(err);
@@ -1309,6 +1357,7 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
         INNER JOIN public.skia_char c
           ON b.char_id = c.char_id
         WHERE b.effect_code IS NOT NULL
+          AND b.char_id not like '%_B'
           AND (
             b.target_code = 'TGT02'
             OR UPPER(TRIM(b.effect_code)) LIKE 'SDB%'

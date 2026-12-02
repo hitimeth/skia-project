@@ -62,13 +62,15 @@
                     </div>
                   </div>
 
-                  <!-- 2. 이미지 미리보기 -->
-                  <div v-if="deck.image_url" class="deck-image-preview-box">
+                  <!-- 2. 이미지 미리보기 (최대 3장) -->
+                  <div v-if="deck.image_url || deck.image_url2 || deck.image_url3" class="deck-image-preview-box">
                     <img 
-                      :src="BASE_URL + deck.image_url" 
-                      alt="등록된 덱 배치 이미지" 
+                      v-for="(imgUrl, i) in [deck.image_url, deck.image_url2, deck.image_url3].filter(Boolean)"
+                      :key="i"
+                      :src="BASE_URL + imgUrl" 
+                      :alt="`등록된 덱 배치 이미지 ${i + 1}`" 
                       class="deck-list-img"
-                      @click="openImage(deck.image_url)"
+                      @click="openImage(imgUrl)"
                     />
                   </div>
 
@@ -148,9 +150,35 @@
             <div class="input-field-box"><textarea v-model="deckForm.deck_content3" rows="3" placeholder="세 번째 덱"></textarea></div>
           </div>
           <div class="signature-form-group align-stretch">
-            <div class="label-badge-box text-nowrap">🖼️ 이미지첨부</div>
+            <div class="label-badge-box text-nowrap">🖼️ 이미지 1</div>
             <div class="input-field-box file-custom-box">
-              <input type="file" ref="deckFile" accept="image/*">
+              <div v-if="isEditMode && deckForm.existing_image_url" class="existing-img-row">
+                <img :src="BASE_URL + deckForm.existing_image_url" class="form-thumb-img" @click="openImage(deckForm.existing_image_url)" />
+                <button type="button" class="btn-remove-existing" @click="deckForm.existing_image_url = ''">✕ 기존 삭제</button>
+              </div>
+              <input type="file" ref="deckFile1" accept="image/*">
+            </div>
+          </div>
+
+          <div class="signature-form-group align-stretch">
+            <div class="label-badge-box text-nowrap">🖼️ 이미지 2</div>
+            <div class="input-field-box file-custom-box">
+              <div v-if="isEditMode && deckForm.existing_image_url2" class="existing-img-row">
+                <img :src="BASE_URL + deckForm.existing_image_url2" class="form-thumb-img" @click="openImage(deckForm.existing_image_url2)" />
+                <button type="button" class="btn-remove-existing" @click="deckForm.existing_image_url2 = ''">✕ 기존 삭제</button>
+              </div>
+              <input type="file" ref="deckFile2" accept="image/*">
+            </div>
+          </div>
+
+          <div class="signature-form-group align-stretch">
+            <div class="label-badge-box text-nowrap">🖼️ 이미지 3</div>
+            <div class="input-field-box file-custom-box">
+              <div v-if="isEditMode && deckForm.existing_image_url3" class="existing-img-row">
+                <img :src="BASE_URL + deckForm.existing_image_url3" class="form-thumb-img" @click="openImage(deckForm.existing_image_url3)" />
+                <button type="button" class="btn-remove-existing" @click="deckForm.existing_image_url3 = ''">✕ 기존 삭제</button>
+              </div>
+              <input type="file" ref="deckFile3" accept="image/*">
             </div>
           </div>
           <div class="form-action-button-group">
@@ -180,11 +208,16 @@ export default {
       showScrollTopBtn: false,
       isHeaderNavOpen: true, // 🎯 [추가] 상단 검은색 메뉴 열림/닫힘 상태 (기본값: true)
       isFormVisible: false, // 🎯 [추가] 기본적으로 열려있게 시작 (원하시면 false로 변경 가능)      
-      deckForm: { board_id: '', category: '깊은밤의악몽', log_date: '', title: '', char_buff_summary: '', content: '', existing_image_url: '', deck_content1: '', deck_content2: '', deck_content3: '' },
+      deckForm: { 
+        board_id: '', category: '깊은밤의악몽', log_date: '', title: '', 
+        char_buff_summary: '', content: '', 
+        existing_image_url: '', existing_image_url2: '', existing_image_url3: '',
+        deck_content1: '', deck_content2: '', deck_content3: '' 
+      },
       fixedCategories: [
-        "참고", "깊은밤의악몽", "천상결투장","신기루탑", "스테이지", "악몽조각", "악몽스테이지",
+        "딜량", "참고", "깊은밤의악몽", "천상결투장","신기루탑", "스테이지", "악몽조각", "악몽스테이지",
         "일반결투장", "상급결투장", "보스전", "일일던전", "운명의굴레",
-        "승천의탑", "심연탐사", "혼돈", "하드보스", "강림의날","신규영웅"
+        "승천의탑", "심연탐사", "혼돈", "하드보스", "강림의날","쿠폰"
       ]
     }
   },
@@ -285,18 +318,26 @@ export default {
         });
       }
     },
-    
-    // 🎯 [요청사항 반영] 왼쪽 [추가] 버튼 클릭 시 작동 핸들러
+
+    // 2) methods 안의 관련 메서드들
+    clearFileInputs() {
+      if (this.$refs.deckFile1) this.$refs.deckFile1.value = '';
+      if (this.$refs.deckFile2) this.$refs.deckFile2.value = '';
+      if (this.$refs.deckFile3) this.$refs.deckFile3.value = '';
+    },
+
     prepareRegisterByCategory(category) {
       this.deckForm = { 
         board_id: '', category: category, log_date: '', title: '', 
-        char_buff_summary: '', content: '', existing_image_url: '', 
+        char_buff_summary: '', content: '', 
+        existing_image_url: '', existing_image_url2: '', existing_image_url3: '',
         deck_content1: '', deck_content2: '', deck_content3: '' 
       };
-      if(this.$refs.deckFile) this.$refs.deckFile.value = '';
+      this.clearFileInputs();
       this.isEditMode = false;
-      this.isFormVisible = true; // 서랍 열기
+      this.isFormVisible = true;
     },
+    
     copyToClipboard(text) {
       if (!text) { 
         alert('복사할 내용이 없습니다.'); 
@@ -406,31 +447,34 @@ export default {
       formData.append('deck_content3', this.deckForm.deck_content3 || '');
       formData.append('log_date', this.deckForm.log_date);
       
-      const fileInput = this.$refs.deckFile;
-      if(!this.isEditMode && fileInput && fileInput.files[0]) {
-        formData.append('deckImage', fileInput.files[0]);
-      }
+      // 등록/수정 모두 새로 선택한 파일이 있으면 전송
+      const file1 = this.$refs.deckFile1?.files?.[0];
+      const file2 = this.$refs.deckFile2?.files?.[0];
+      const file3 = this.$refs.deckFile3?.files?.[0];
+
+      if (file1) formData.append('deckImage1', file1);
+      if (file2) formData.append('deckImage2', file2);
+      if (file3) formData.append('deckImage3', file3);
 
       let url = `${this.BASE_URL}/api/decks`;
       let method = 'POST';
 
-      if(this.isEditMode) {
+      if (this.isEditMode) {
         url = `${this.BASE_URL}/api/decks/${this.deckForm.board_id}`;
         method = 'PUT';
         formData.append('existing_image_url', this.deckForm.existing_image_url || '');
+        formData.append('existing_image_url2', this.deckForm.existing_image_url2 || '');
+        formData.append('existing_image_url3', this.deckForm.existing_image_url3 || '');
       }
 
       try {
         const res = await fetch(url, { method: method, body: formData });
         const result = await res.json();
-        if(result.success || result) {
+        if (result.success || result) {
           alert('성공적으로 저장되었습니다.');
-          
-          // 🎯 [요청사항 반영] 등록 성공 후에도 방금 등록한 최근 분류를 그대로 유지합니다.
           const currentCategory = this.deckForm.category; 
           this.resetDeckForm();
           this.deckForm.category = currentCategory; 
-          
           this.fetchDeckPosts();
         }
       } catch (err) {
@@ -445,10 +489,13 @@ export default {
         board_id: deck.board_id, category: deck.category, log_date: deck.log_date || '', 
         title: deck.title, deck_content1: deck.deck_content1 || '', 
         deck_content2: deck.deck_content2 || '', deck_content3: deck.deck_content3 || '', 
-        existing_image_url: deck.image_url || '' 
+        existing_image_url: deck.image_url || '',
+        existing_image_url2: deck.image_url2 || '',
+        existing_image_url3: deck.image_url3 || ''
       };
+      this.clearFileInputs();
       this.isEditMode = true;
-      this.isFormVisible = true; // 서랍 열기
+      this.isFormVisible = true;
     },
 
     async deleteDeckPost(boardId) {
@@ -463,9 +510,14 @@ export default {
     
     resetDeckForm() {
       this.isEditMode = false;
-      this.isFormVisible = false; // 완료/취소 시 서랍 닫기
-      this.deckForm = { board_id: '', category: '스테이지', log_date: '', title: '', char_buff_summary: '', content: '', existing_image_url: '', deck_content1: '', deck_content2: '', deck_content3: '' };
-      if(this.$refs.deckFile) this.$refs.deckFile.value = '';
+      this.isFormVisible = false;
+      this.deckForm = { 
+        board_id: '', category: '스테이지', log_date: '', title: '', 
+        char_buff_summary: '', content: '', 
+        existing_image_url: '', existing_image_url2: '', existing_image_url3: '',
+        deck_content1: '', deck_content2: '', deck_content3: '' 
+      };
+      this.clearFileInputs();
       localStorage.removeItem('temp_deck_form');
       localStorage.removeItem('last_active_menu');
     },
@@ -551,7 +603,7 @@ export default {
 .form-section { 
   flex: 1.1; 
   background: #ffffff; 
-  padding: 16px 20px; /* 패딩을 줄여 상하 공간 확보 */
+  padding: 12px 20px; /* 패딩을 줄여 상하 공간 확보 */
   border-radius: 8px; 
   border: 1px solid #e2e8f0;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
@@ -678,16 +730,18 @@ export default {
 }
 
 .btn-toggle-nav {
-  flex-shrink: 0;            /* 버튼 크기가 찌그러지지 않도록 고정 */
+  order: -1;                 /* HTML 순서상 아래에 있어도 그리드 위쪽으로 배치 */
+  align-self: flex-end;      /* 우측 끝에 작게 정렬 */
   background: #222222;
   border: 1px solid #444;
   color: #ccc;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   cursor: pointer;
-  padding: 6px 12px;
-  border-radius: 6px;
-  white-space: nowrap;       /* 글자 줄바꿈 방지 */
+  padding: 2px 8px;          /* 상하좌우 여백을 줄여 작고 슬림하게 조정 */
+  border-radius: 4px;
+  line-height: 1.3;
+  white-space: nowrap;
   transition: all 0.2s ease;
 }
 
@@ -824,15 +878,15 @@ export default {
 /* 배너 내부 레이아웃 */
 .header-category-nav {
   display: flex;
-  align-items: flex-start;   /* 👈 center 에서 flex-start 로 변경 (위쪽 기준 정렬) */
-  justify-content: flex-end; 
-  gap: 10px;                 
+  flex-direction: column;    /* 세로 배치로 변경하여 버튼이 상단에 오도록 설정 */
+  align-items: stretch;      /* 내부 그리드가 가로 100% 꽉 차도록 설정 */
+  gap: 6px;
   width: 100%;
 }
 .nav-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 6px;
 }
 .nav-link { background: #2a2a2a; border: none; color: #fff; font-size: 11px; padding: 6px 4px; border-radius: 4px; text-align: center; cursor: pointer; }
@@ -1006,15 +1060,48 @@ export default {
 
 /* 이미지 미리보기 */
 .deck-image-preview-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 8px 0;
 }
 .deck-list-img {
-  max-width: 180px;
-  max-height: 120px;
+  max-width: 150px;
+  max-height: 110px;
+  object-fit: cover;
   border-radius: 6px;
   border: 1px solid #d4d2f2;
   cursor: pointer;
   display: block;
+}
+
+/* 수정 모드 기존 이미지 썸네일 & 삭제 버튼 */
+.existing-img-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.form-thumb-img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+}
+.btn-remove-existing {
+  background: #fff5f5;
+  border: 1px solid #fca5a5;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.btn-remove-existing:hover {
+  background: #fee2e2;
 }
 
 /* 덱 코드 영역 */
@@ -1177,7 +1264,7 @@ export default {
 }
 @media (max-width: 1024px) {
   .menu-style-container { padding: 10px 0; }
-  .main-banner-container { padding: 15px; border-radius: 0; }
+  .main-banner-container { padding: 10px; border-radius: 0; }
   .nav-grid { grid-template-columns: repeat(4, 1fr); }
   .flex-container { flex-direction: column; gap: 15px; }
   .form-section { order: 1; width: 100%; position: static; padding: 15px; border-radius: 0; border-left: none; border-right: none; }
