@@ -55,10 +55,8 @@
 
                     <div class="deck-action-stack">
                       <span class="deck-date-tag">{{ deck.log_date || 'N/A' }}</span>
-                      <div class="deck-btn-row">
-                        <button class="btn-card-edit" @click="setEditDeck(deck)">수정</button>
-                        <button class="btn-card-delete" @click="deleteDeckPost(deck.board_id)">✕</button>
-                      </div>
+                      <button class="btn-card-edit" @click="setEditDeck(deck)">수정</button>
+                      <button class="btn-card-delete" @click="deleteDeckPost(deck.board_id)">✕</button>
                     </div>
                   </div>
 
@@ -993,12 +991,12 @@ export default {
 .deck-card-title {
   font-weight: 800;
   color: #111827;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
   white-space: pre-line;
-  text-align: left !important; /* 여러 줄일 때도 왼쪽 정렬 강제 */
+  text-align: left !important;
   word-break: break-word;
-  flex: 1;                     /* 남은 가로 폭을 끝까지 차지하도록 설정 */
+  width: 100%;
 }
 /* 진한 인디고 날짜 알약 배지 */
 .deck-date-pill {
@@ -1183,7 +1181,7 @@ export default {
   color: #ffffff;
   font-size: 11px;
   font-weight: 800;
-  padding: 3px 9px;
+  padding: 2px 5px;
   border-radius: 6px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1216,7 +1214,7 @@ export default {
   color: #3730a3;            /* 진한 인디고 텍스트 */
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 9px;
+  padding: 2px 6px;
   border-radius: 5px;        /* 수정/삭제 버튼과 동일한 곡률 */
   line-height: 1.3;
   white-space: nowrap;
@@ -1229,7 +1227,7 @@ export default {
   color: #4338ca;
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 2px 4px;
   border-radius: 5px;
   line-height: 1.3;
   cursor: pointer;
@@ -1247,7 +1245,7 @@ export default {
   color: #ef4444;
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 7px;
+  padding: 2px 4px;
   border-radius: 5px;
   line-height: 1.3;
   cursor: pointer;
