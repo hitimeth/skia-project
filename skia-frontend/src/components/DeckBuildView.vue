@@ -51,7 +51,7 @@
         <div class="battle-pair-row">
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === 1 }" @click="selectStatusTeam(1)">
             <div class="team-title-banner alliance">
-              <h3>🛡️ 팀 1 <span class="char-count">({{ getTeamCharCount(1) }}/48)</span></h3>
+              <h3>팀1 <span class="char-count">({{ getTeamCharCount(1) }}/48)</span></h3>
               <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
                 <span
                   draggable="true"
@@ -168,7 +168,7 @@
 
           <div class="team-arena-section reverse-team" :class="{ 'active-team-focus': activeStatusTab === '1_reverse' }" @click="selectStatusTeam('1_reverse')">
             <div class="team-title-banner alliance reverse-banner">
-              <h3>🛡️ 팀 1_r <span class="char-count">({{ getTeamCharCount('1_reverse') }}/48)</span></h3>
+              <h3>팀1_r <span class="char-count">({{ getTeamCharCount('1_reverse') }}/48)</span></h3>
               <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
                 <span
                   draggable="true"
@@ -208,7 +208,7 @@
         <div v-for="teamNo in [1, 2, 3]" :key="'battle-pair-' + teamNo" class="battle-pair-row">
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === teamNo }" @click="selectStatusTeam(teamNo)">
             <div class="team-title-banner alliance">
-              <h3>🛡️ 팀 {{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
+              <h3>팀{{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
               <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
                 <span
                   draggable="true"
@@ -310,7 +310,7 @@
         <div v-for="teamNo in [1, 2, 3]" :key="'battle-pair-' + teamNo" class="battle-pair-row">
           <div class="team-arena-section" :class="{ 'active-team-focus': activeStatusTab === teamNo }" @click="selectStatusTeam(teamNo)">
             <div class="team-title-banner alliance">
-              <h3>🛡️ 팀 {{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
+              <h3>팀{{ teamNo }} <span class="char-count">({{ getTeamCharCount(teamNo) }}/15)</span></h3>
               <div style="display: flex; align-items: center; gap: 4px;" @click.stop>
                 <span
                   draggable="true"
