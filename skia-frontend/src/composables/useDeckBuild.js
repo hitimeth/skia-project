@@ -140,7 +140,6 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     return found?.code_name_short || found?.code_name || code;
   };
 
-  // 등급별 필터링된 영웅 보관함
 // 등급별 필터링된 영웅 보관함
   const filteredHeroPool = computed(() => {
     let list = rawHeroList.value;
@@ -153,8 +152,13 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
             const idB = String(b.id || b.char_id || '').trim().toUpperCase();
             return legendMainOrder.get(idA) - legendMainOrder.get(idB);
           });
-      } else if (heroPoolFilter.value !== 'ALL') {
-        list = list.filter(h => h.grade === heroPoolFilter.value);
+      } else {
+        if (heroPoolFilter.value !== 'ALL') {
+          list = list.filter(h => h.grade === heroPoolFilter.value);
+        }
+        list = [...list].sort((a, b) =>
+          String(a.name || '').localeCompare(String(b.name || ''), 'ko')
+        );
       }
     }
     const q = heroSearchKeyword.value.trim().toLowerCase();
