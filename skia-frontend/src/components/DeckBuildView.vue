@@ -485,7 +485,7 @@
                 <div class="right-group-hero-grid">
                   <div 
                     v-for="hero in getPaginatedGroupHeroes(group)" 
-                    :key="hero.id" 
+                    :key="`${hero.id}-${hero.skill_code || ''}`"
                     class="pool-hero-item has-val" 
                     :class="{ 'in-team-disabled': isHeroPlaced(hero.id) }"
                     :draggable="!isHeroPlaced(hero.id)" 

@@ -40,7 +40,7 @@
     bossBadgeCelestial: '천상'
   },
 
-  // 4. 해시태그 분류 공통 (영웅보관함 7종 + 현황판 8종)
+// 4. 해시태그 분류 공통 (영웅보관함 8종 + 현황판 8종)
   effectTagTabs: [
     { key: 'CRIT_RES', label: '#치확&저항' },
     { key: 'DAMAGE', label: '#피해' },
@@ -48,7 +48,8 @@
     { key: 'DMG_DEALT', label: '#피해량' },
     { key: 'CC_SYNERGY', label: '#CC&시너지' },
     { key: 'DEBUFF', label: '#디버프' },
-    { key: 'UTIL', label: '#유틸' }
+    { key: 'UTIL', label: '#유틸' },
+    { key: 'HIT_COUNT', label: '#타격수' }
   ],
 
   // 5. 하단 현황판 구역

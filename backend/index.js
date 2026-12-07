@@ -1051,7 +1051,104 @@ app.get('/api/chars/buff-pool', async (req, res) => {
       }
     });
 
+const hitCountQuery = `
+      WITH skill_effect_hits AS (
+        SELECT DISTINCT ON (
+          COALESCE(NULLIF(UPPER(TRIM(b.effect_code)), ''), 'NONE'),
+          UPPER(TRIM(b.char_id)),
+          b.skill_code
+        )
+          b.skill_code,
+          COALESCE(NULLIF(UPPER(TRIM(b.effect_code)), ''), 'NONE') AS effect_code,
+          COALESCE(
+            NULLIF(TRIM(cd.code_name), ''),
+            NULLIF(TRIM(b.effect_code_name), ''),
+            NULLIF(UPPER(TRIM(b.effect_code)), ''),
+            '미분류'
+          ) AS effect_name,
+          COALESCE(
+            NULLIF(TRIM(cd.code_name_short), ''),
+            NULLIF(TRIM(cd.code_name), ''),
+            NULLIF(TRIM(b.effect_code_name), ''),
+            NULLIF(UPPER(TRIM(b.effect_code)), ''),
+            '미분류'
+          ) AS effect_name_short,
+          COALESCE(cd.sort_order, 9999) AS code_sort_order,
+          c.master_id,
+          TRIM(b.char_id) AS id,
+          COALESCE(NULLIF(TRIM(c.nickname), ''), c.char_name, '무명') AS name,
+          c.is_awk_yn,
+          c.char_color AS color,
+          b.hit_count
+        FROM public.skia_char_buff b
+        INNER JOIN public.skia_char c
+          ON UPPER(TRIM(b.char_id)) = UPPER(TRIM(c.char_id))
+        LEFT JOIN public.skia_code cd
+          ON UPPER(TRIM(b.effect_code)) = UPPER(TRIM(cd.code_id))
+        WHERE COALESCE(b.hit_count, 1) > 1
+          AND b.char_id NOT LIKE '%\\_B%' ESCAPE '\\'
+          AND b.skill_code IN ('SKI01', 'SKI02', 'SKI03')
+        ORDER BY
+          COALESCE(NULLIF(UPPER(TRIM(b.effect_code)), ''), 'NONE'),
+          UPPER(TRIM(b.char_id)),
+          b.skill_code,
+          b.hit_count DESC
+      )
+      SELECT *
+      FROM skill_effect_hits
+      ORDER BY
+        code_sort_order ASC,
+        effect_code ASC,
+        hit_count DESC,
+        CASE skill_code
+          WHEN 'SKI03' THEN 1
+          WHEN 'SKI02' THEN 2
+          WHEN 'SKI01' THEN 3
+          ELSE 4
+        END,
+        name ASC
+    `;
+
+    const hitCountResult = await pool.query(hitCountQuery);
+    const hitSkillSym = {
+      SKI03: 'A',
+      SKI02: 'C',
+      SKI01: 'N'
+    };
+
+    const hitGroupMap = new Map();
+
+    hitCountResult.rows.forEach(r => {
+      const groupCode = `HIT_${r.effect_code}`;
+      const sym = hitSkillSym[r.skill_code] || '';
+
+      if (!hitGroupMap.has(groupCode)) {
+        const groupObj = {
+          effectName: r.effect_name,
+          effectNameShort: r.effect_name_short,
+          effectType: '버프',
+          effectCode: groupCode,
+          rankScore: 1,
+          heroes: []
+        };
+        hitGroupMap.set(groupCode, groupObj);
+        orderedGroups.push(groupObj);
+      }
+
+      hitGroupMap.get(groupCode).heroes.push({
+        master_id: r.master_id,
+        id: r.id,
+        name: r.name || '무명',
+        is_awk_yn: r.is_awk_yn,
+        color: r.color || getRandomColorById(r.id.toUpperCase()),
+        skill_code: r.skill_code,
+        effect_value: sym ? `[${sym}] ${r.hit_count}타` : `${r.hit_count}타`,
+        value_unit: ''
+      });
+    });
+
     res.json(orderedGroups);
+
   } catch (error) {
     console.error('버프리스트 전용 풀 조회 에러:', error);
     res.status(500).json({ error: '버프 데이터를 불러오는 중 에러가 발생했습니다.' });

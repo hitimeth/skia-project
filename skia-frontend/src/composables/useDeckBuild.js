@@ -48,10 +48,11 @@ export function useDeckBuild({
   // =========================================================================
   // 🏷️ 코드 접두사 + 약어 기반 해시태그(7종) 분류 헬퍼
   // =========================================================================
-  const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
+const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     const code = String(effectCode || '').trim().toUpperCase();
     const text = `${shortName} ${fullName}`.trim();
 
+    if (code.startsWith('HIT_')) return 'HIT_COUNT'; // #타격수
     if (code.startsWith('DGB')) return 'DMG_DEALT'; // #피해량
     if (code.startsWith('CCC') || code.startsWith('SYG')) return 'CC_SYNERGY'; // #CC&시너지
     if (code.startsWith('DOT')) return 'DAMAGE'; // #피해
@@ -72,7 +73,7 @@ export function useDeckBuild({
   };
 
   const isEffectTagMode = computed(() => {
-    return ['CRIT_RES', 'DAMAGE', 'ETC', 'DMG_DEALT', 'CC_SYNERGY', 'DEBUFF', 'UTIL'].includes(heroPoolFilter.value);
+    return ['CRIT_RES', 'DAMAGE', 'ETC', 'DMG_DEALT', 'CC_SYNERGY', 'DEBUFF', 'UTIL', 'HIT_COUNT'].includes(heroPoolFilter.value);
   });
 
   const onCameraDragStart = (event, teamNo) => {
@@ -160,8 +161,10 @@ export function useDeckBuild({
 
     const formatEffectVal = (rawVal, rawUnit) => {
       if (rawVal === null || rawVal === undefined || rawVal === '') return '';
-      const num = Number(rawVal);
-      if (isNaN(num) || num <= 0) return '';
+      const str = String(rawVal).trim();
+      const num = Number(str);
+      if (isNaN(num)) return str;
+      if (num <= 0) return '';
       const unit = rawUnit && String(rawUnit).trim() !== '' ? String(rawUnit).trim() : '%';
       return `${num}${unit}`;
     };
