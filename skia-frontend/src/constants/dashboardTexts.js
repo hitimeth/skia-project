@@ -75,11 +75,12 @@
     inTeamBadge: 'IN',
     noBuffHero: '해당하는 영웅이 없습니다.',
 
-    gradeFilters: [
+  gradeFilters: [
       { key: 'LEGEND+', label: '레전드+' },
       { key: 'HIGH_LOAD', label: '하이로드' },
       { key: 'LEGEND', label: '레전드' },
+      { key: 'LEGEND_MAIN', label: '레전드(주요)' },
       { key: 'ALL', label: '전체' }
-    ]
+    ] 
   }
 };

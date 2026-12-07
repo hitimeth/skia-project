@@ -141,10 +141,21 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
   };
 
   // 등급별 필터링된 영웅 보관함
+// 등급별 필터링된 영웅 보관함
   const filteredHeroPool = computed(() => {
     let list = rawHeroList.value;
-    if (!isEffectTagMode.value && heroPoolFilter.value !== 'ALL') {
-      list = list.filter(h => h.grade === heroPoolFilter.value);
+    if (!isEffectTagMode.value) {
+      if (heroPoolFilter.value === 'LEGEND_MAIN') {
+        list = list
+          .filter(h => legendMainOrder.has(String(h.id || h.char_id || '').trim().toUpperCase()))
+          .sort((a, b) => {
+            const idA = String(a.id || a.char_id || '').trim().toUpperCase();
+            const idB = String(b.id || b.char_id || '').trim().toUpperCase();
+            return legendMainOrder.get(idA) - legendMainOrder.get(idB);
+          });
+      } else if (heroPoolFilter.value !== 'ALL') {
+        list = list.filter(h => h.grade === heroPoolFilter.value);
+      }
     }
     const q = heroSearchKeyword.value.trim().toLowerCase();
     if (q) {
@@ -1238,6 +1249,10 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
   watch([heroPoolFilter, heroSearchKeyword], () => {
     effectGroupPages.value = {};
   });
+
+  const LEGEND_MAIN_CODE = 'JXKWCAJVKBKOKEJHKQGYJSJQBCJYKZLAKKBUCCHKKUJFAV';
+  const legendMainIds = LEGEND_MAIN_CODE.match(/.{1,2}/g) || [];
+  const legendMainOrder = new Map(legendMainIds.map((id, idx) => [id, idx]));
 
   // 캐릭터 상세 정보
   const selectedHeroDetailRaw = ref(null);
