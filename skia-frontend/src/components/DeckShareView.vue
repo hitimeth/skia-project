@@ -700,10 +700,16 @@ export default {
     async deleteDeckPost(boardId) {
       if (!confirm('정말 삭제하시겠습니까?')) return;
       try {
-        await fetch(`${this.BASE_URL}/api/decks/${boardId}`, { method: 'DELETE' });
-        this.fetchDeckPosts();
+        const res = await fetch(`${this.BASE_URL}/api/decks/${boardId}`, { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || `삭제에 실패했어요. (${res.status})`);
+          return;
+        }
+        await this.fetchDeckPosts();
       } catch (err) {
         console.error("삭제 실패:", err);
+        alert('삭제 중 오류가 발생했어요.');
       }
     },
 

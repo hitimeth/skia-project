@@ -940,28 +940,35 @@ app.post('/api/decks/:board_id/comments', async (req, res) => {
   }
 });
 
-app.delete('/api/decks/:board_id/comments/:comment_id', async (req, res) => {
+app.delete('/api/decks/:board_id', async (req, res) => {
   const boardId = parseInt(req.params.board_id, 10);
-  const commentId = parseInt(req.params.comment_id, 10);
-  if (isNaN(boardId) || isNaN(commentId)) {
-    return res.status(400).json({ error: '올바르지 않은 번호입니다.' });
+  if (isNaN(boardId)) {
+    return res.status(400).json({ error: '올바르지 않은 게시글 번호예요.' });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      `DELETE FROM public.skia_deck_share_comment
-       WHERE comment_id = $1 AND board_id = $2`,
-      [commentId, boardId]
+    await client.query('BEGIN');
+    await client.query(
+      'DELETE FROM public.skia_deck_share_comment WHERE board_id = $1',
+      [boardId]
     );
+    const result = await client.query(
+      'DELETE FROM public.skia_deck_share_board WHERE board_id = $1 RETURNING board_id',
+      [boardId]
+    );
+    await client.query('COMMIT');
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ error: '댓글을 찾을 수 없습니다.' });
+      return res.status(404).json({ error: '게시글을 찾을 수 없어요.' });
     }
-
     res.json({ success: true });
   } catch (err) {
-    console.error('댓글 삭제 에러:', err);
-    res.status(500).json({ error: '댓글 삭제 중 오류가 발생했습니다.' });
+    await client.query('ROLLBACK');
+    console.error('게시글 삭제 에러:', err);
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
