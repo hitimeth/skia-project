@@ -66,9 +66,36 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // 1. 전체 덱 목록 조회 (최신 등록순)
 app.get('/api/decks', async (req, res) => {
   try {
-    const result = await pool.query(
-      'SELECT * FROM skia_deck_share_board ORDER BY log_date DESC, board_id DESC'
-    );
+    const result = await pool.query(`
+      SELECT
+        b.*,
+        COALESCE(c.comments, '[]'::json) AS comments,
+        COALESCE(c.comment_count, 0)::int4 AS comment_count
+      FROM public.skia_deck_share_board b
+      LEFT JOIN (
+        SELECT
+          board_id,
+          COUNT(*) AS comment_count,
+          json_agg(
+            json_build_object(
+              'comment_id', comment_id,
+              'board_id', board_id,
+              'parent_id', parent_id,
+              'nickname', nickname,
+              'content', content,
+              'created_at', TO_CHAR(created_at, 'YYYY/MM/DD HH24:MI')
+            )
+            ORDER BY
+              COALESCE(parent_id, comment_id) ASC,
+              (parent_id IS NOT NULL) ASC,
+              created_at ASC,
+              comment_id ASC
+          ) AS comments
+        FROM public.skia_deck_share_comment
+        GROUP BY board_id
+      ) c ON c.board_id = b.board_id
+      ORDER BY b.log_date DESC, b.board_id DESC
+    `);
     res.json(result.rows);
   } catch (err) {
     console.error(err);
@@ -796,24 +823,147 @@ app.put('/api/decks/:board_id', deckUploadFields, async (req, res) => {
   }
 });
 
-// 🎯 6. 덱 삭제 (DELETE)
-app.delete('/api/decks/:board_id', async (req, res) => {
-  const { board_id } = req.params;
-
-  const parsedBoardId = parseInt(board_id, 10);
-  if (isNaN(parsedBoardId)) {
-    return res.status(400).json({ error: '올바르지 않은 게시글 번호 형식입니다.' });
-  }
-
+// 기존 GET /api/decks 교체 (댓글 수 포함)
+app.get('/api/decks', async (req, res) => {
   try {
-    await pool.query('DELETE FROM skia_deck_share_board WHERE board_id = $1', [parsedBoardId]);
-    res.json({ success: true, message: '글이 삭제되었습니다.' });
+    const result = await pool.query(`
+      SELECT
+        b.*,
+        COALESCE(c.comment_count, 0)::int4 AS comment_count
+      FROM public.skia_deck_share_board b
+      LEFT JOIN (
+        SELECT board_id, COUNT(*) AS comment_count
+        FROM public.skia_deck_share_comment
+        WHERE is_deleted = false
+        GROUP BY board_id
+      ) c ON c.board_id = b.board_id
+      ORDER BY b.log_date DESC, b.board_id DESC
+    `);
+    res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: '글 삭제 중 에러가 발생했습니다.' });
+    res.status(500).json({ error: '게시판 조회 중 오류가 발생했습니다.' });
   }
 });
 
+// 댓글 스레드 조회
+app.get('/api/decks/:board_id/comments', async (req, res) => {
+  const boardId = parseInt(req.params.board_id, 10);
+  if (isNaN(boardId)) {
+    return res.status(400).json({ error: '올바르지 않은 게시글 번호입니다.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+        comment_id,
+        board_id,
+        parent_id,
+        nickname,
+        content,
+        TO_CHAR(created_at, 'YYYY/MM/DD HH24:MI') AS created_at
+      FROM public.skia_deck_share_comment
+      WHERE board_id = $1
+      ORDER BY
+        COALESCE(parent_id, comment_id) ASC,
+        (parent_id IS NOT NULL) ASC,
+        created_at ASC,
+        comment_id ASC`,
+      [boardId]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('댓글 조회 에러:', err);
+    res.status(500).json({ error: '댓글 조회 중 오류가 발생했습니다.' });
+  }
+});
+
+// 댓글 / 대댓글 등록 (비밀번호 없음, 닉네임 미입력 시 '익명')
+app.post('/api/decks/:board_id/comments', async (req, res) => {
+  const boardId = parseInt(req.params.board_id, 10);
+  if (isNaN(boardId)) {
+    return res.status(400).json({ error: '올바르지 않은 게시글 번호입니다.' });
+  }
+
+  const rawNickname = typeof req.body.nickname === 'string' ? req.body.nickname.trim() : '';
+  const rawContent = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+  const parentCommentId = req.body.parent_id ? parseInt(req.body.parent_id, 10) : null;
+
+  if (!rawContent) {
+    return res.status(400).json({ error: '댓글 내용을 입력해 주세요.' });
+  }
+  if (rawContent.length > 500) {
+    return res.status(400).json({ error: '댓글은 500자 이하로 입력해 주세요.' });
+  }
+
+  const nickname = (rawNickname || '익명').slice(0, 30);
+
+  try {
+    let result;
+
+    if (parentCommentId && !isNaN(parentCommentId)) {
+      // 대댓글에 답글을 달아도 1단계 parent_id로 고정
+      result = await pool.query(
+        `INSERT INTO public.skia_deck_share_comment (board_id, parent_id, nickname, content)
+         SELECT
+           c.board_id,
+           COALESCE(c.parent_id, c.comment_id),
+           $3,
+           $4
+         FROM public.skia_deck_share_comment c
+         WHERE c.comment_id = $2
+           AND c.board_id = $1
+         RETURNING
+           comment_id, board_id, parent_id, nickname, content, is_deleted,
+           TO_CHAR(created_at, 'YYYY/MM/DD HH24:MI') AS created_at`,
+        [boardId, parentCommentId, nickname, rawContent]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: '대상 댓글을 찾을 수 없습니다.' });
+      }
+    } else {
+      result = await pool.query(
+        `INSERT INTO public.skia_deck_share_comment (board_id, parent_id, nickname, content)
+         VALUES ($1, NULL, $2, $3)
+         RETURNING
+           comment_id, board_id, parent_id, nickname, content, is_deleted,
+           TO_CHAR(created_at, 'YYYY/MM/DD HH24:MI') AS created_at`,
+        [boardId, nickname, rawContent]
+      );
+    }
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('댓글 등록 에러:', err);
+    res.status(500).json({ error: '댓글 등록 중 오류가 발생했습니다.' });
+  }
+});
+
+app.delete('/api/decks/:board_id/comments/:comment_id', async (req, res) => {
+  const boardId = parseInt(req.params.board_id, 10);
+  const commentId = parseInt(req.params.comment_id, 10);
+  if (isNaN(boardId) || isNaN(commentId)) {
+    return res.status(400).json({ error: '올바르지 않은 번호입니다.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `DELETE FROM public.skia_deck_share_comment
+       WHERE comment_id = $1 AND board_id = $2`,
+      [commentId, boardId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: '댓글을 찾을 수 없습니다.' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('댓글 삭제 에러:', err);
+    res.status(500).json({ error: '댓글 삭제 중 오류가 발생했습니다.' });
+  }
+});
 
 // 🎯 캐릭터 배치 정보 일괄 조회 API (skia_code direct join 교정본)
 app.post('/api/chars/batch', async (req, res) => {
