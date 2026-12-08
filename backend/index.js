@@ -1600,20 +1600,21 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
     // 2. (effect_code, char_id) 당 최고 수치 대표 스킬 1건 추출 (value_unit 포함)
     const syncQuery = `
       WITH best_char_effects AS (
-        SELECT DISTINCT ON (UPPER(TRIM(b.effect_code)), b.char_id)
+        SELECT DISTINCT ON (UPPER(TRIM(b.effect_code)), UPPER(TRIM(b.char_id)))
           UPPER(TRIM(b.effect_code)) AS effect_code,
-          b.char_id,
+          c.char_id,
           b.target_code,
           b.skill_code,
           COALESCE(NULLIF(b.max_value, 0), b.effect_value, 0) AS best_value,
           COALESCE(NULLIF(TRIM(b.value_unit), ''), '%') AS value_unit
         FROM public.skia_char_buff b
         INNER JOIN public.skia_char c
-          ON b.char_id = c.char_id
+          ON UPPER(TRIM(b.char_id)) = UPPER(TRIM(c.char_id))
         WHERE b.effect_code IS NOT NULL
-          AND b.char_id not like '%_B'
+          AND UPPER(TRIM(c.char_id)) NOT LIKE '%\\_B' ESCAPE '\\'
           AND (
             b.target_code = 'TGT02'
+            OR UPPER(TRIM(b.effect_code)) LIKE 'DGB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'SDB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'DOT%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'CCC%'
@@ -1629,7 +1630,7 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
           )
         ORDER BY
           UPPER(TRIM(b.effect_code)),
-          b.char_id,
+          UPPER(TRIM(b.char_id)),
           COALESCE(NULLIF(b.max_value, 0), b.effect_value, 0) DESC,
           b.skill_code DESC
       ),
