@@ -168,6 +168,20 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     return list;
   });
 
+  const formatBuffEffectValue = (hero) => {
+    const text = String(hero.effectValue || '').trim();
+    if (!text) return '';
+    if (/^\[[ACN]\]/.test(text)) return text;
+
+    const symMap = {
+      SKI03: 'A',
+      SKI02: 'C',
+      SKI01: 'N'
+    };
+    const sym = symMap[hero.skill_code] || '';
+    return sym ? `[${sym}] ${text}` : text;
+  };
+
   // 해시태그별 그룹화된 영웅 보관함 (오른쪽 패널용 - 수치 포함)
   const groupedTagHeroes = computed(() => {
     if (!isEffectTagMode.value) return [];
@@ -223,12 +237,23 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
 
         if (tagKey !== heroPoolFilter.value) return null;
 
-        const normalizedHeroes = (group.heroes || []).map(h => ({
-          ...h,
-          id: String(h.id || h.char_id || h.charId),
-          name: h.name || h.char_name || h.charName || '',
-          effectValue: h.effectValue || formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit)
-        }));
+        const normalizedHeroes = (group.heroes || []).map(h => {
+          const baseVal =
+            h.effectValue ||
+            formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit);
+          const skillCode = h.skill_code || h.skillCode || '';
+
+          return {
+            ...h,
+            id: String(h.id || h.char_id || h.charId),
+            name: h.name || h.char_name || h.charName || '',
+            skill_code: skillCode,
+            effectValue: formatBuffEffectValue({
+              effectValue: baseVal,
+              skill_code: skillCode
+            })
+          };
+        });
 
         const isEffectMatched = effectName.toLowerCase().includes(query) || effectNameShort.toLowerCase().includes(query);
         const matchedHeroes = normalizedHeroes.filter(h =>
@@ -1421,6 +1446,7 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     getAssignedTeam,
     isHeroPlaced,
     filteredHeroPool,
+    formatBuffEffectValue,
     groupedTagHeroes,
     loadSelectedBoardDeck,
     parseMeterValue,

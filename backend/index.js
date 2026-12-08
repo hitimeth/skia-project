@@ -1199,6 +1199,7 @@ app.get('/api/chars/buff-pool', async (req, res) => {
         currentGroup.heroes.push({
           master_id: row.master_id,
           id: rawId,
+          skill_code: row.skill_code || '',
           name: row.name || '무명',
           is_awk_yn: row.is_awk_yn,
           color: row.color || getRandomColorById(rawId.toUpperCase()),
@@ -1614,6 +1615,7 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
           AND UPPER(TRIM(c.char_id)) NOT LIKE '%\\_B' ESCAPE '\\'
           AND (
             b.target_code = 'TGT02'
+            OR UPPER(TRIM(b.effect_code)) LIKE 'STB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'DGB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'SDB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'DOT%'

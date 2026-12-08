@@ -499,7 +499,7 @@
                       </span>
                     </div>
                     <span class="hero-mini-name">{{ hero.name }}</span>
-                    <span v-if="hero.effectValue" class="hero-mini-val">{{ hero.effectValue }}</span>
+                    <span v-if="hero.effectValue" class="hero-mini-val">{{ formatBuffEffectValue(hero) }}</span>
                   </div>
                 </div>
 
@@ -775,6 +775,7 @@ const {
   isHeroPlaced,
   filteredHeroPool,
   groupedTagHeroes,
+  formatBuffEffectValue,
   loadSelectedBoardDeck,
   computedRanges,
   calculateAllRanges,
