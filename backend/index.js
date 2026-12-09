@@ -940,6 +940,46 @@ app.post('/api/decks/:board_id/comments', async (req, res) => {
   }
 });
 
+// 댓글 / 대댓글 삭제
+app.delete('/api/decks/:board_id/comments/:comment_id', async (req, res) => {
+  const boardId = parseInt(req.params.board_id, 10);
+  const commentId = parseInt(req.params.comment_id, 10);
+
+  if (isNaN(boardId) || isNaN(commentId)) {
+    return res.status(400).json({ error: '올바르지 않은 요청 번호입니다.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // 부모 댓글인 경우 하위 대댓글도 함께 삭제
+    await client.query(
+      'DELETE FROM public.skia_deck_share_comment WHERE board_id = $1 AND parent_id = $2',
+      [boardId, commentId]
+    );
+
+    const result = await client.query(
+      'DELETE FROM public.skia_deck_share_comment WHERE board_id = $1 AND comment_id = $2 RETURNING comment_id',
+      [boardId, commentId]
+    );
+
+    await client.query('COMMIT');
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: '삭제할 댓글을 찾을 수 없습니다.' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('댓글 삭제 에러:', err);
+    res.status(500).json({ error: '댓글 삭제 중 오류가 발생했습니다.' });
+  } finally {
+    client.release();
+  }
+});
+
 app.delete('/api/decks/:board_id', async (req, res) => {
   const boardId = parseInt(req.params.board_id, 10);
   if (isNaN(boardId)) {
