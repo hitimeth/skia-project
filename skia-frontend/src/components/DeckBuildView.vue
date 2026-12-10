@@ -438,12 +438,39 @@
             </button>
           </div>
 
-          <!-- 2) 해시태그 7종: #치확&저항 #피해 #이외 #피해량 #CC&시너지 #디버프 #유틸 -->
-          <div class="filter-tab-bar hashtag-tab-bar">
+          <!-- 2) 아군/자신 세그먼트 토글(텍스트+색상) + 해시태그 8종 한 줄 배치 -->
+          <div class="filter-tab-bar hashtag-tab-bar single-line-hashtag-bar">
+            <div class="target-segment-group">
+              <button
+                type="button"
+                :class="[
+                  'target-seg-btn',
+                  'target-ally',
+                  { active: isEffectTagMode && heroPoolFilter !== 'DEBUFF' && heroPoolFilter !== 'HIT_COUNT' && effectTargetFilter === 'TGT02' }
+                ]"
+                @click="selectEffectTarget('TGT02')"
+              >
+                아군
+              </button>
+              <button
+                type="button"
+                :class="[
+                  'target-seg-btn',
+                  'target-self',
+                  { active: isEffectTagMode && heroPoolFilter !== 'DEBUFF' && heroPoolFilter !== 'HIT_COUNT' && effectTargetFilter === 'TGT01' }
+                ]"
+                @click="selectEffectTarget('TGT01')"
+              >
+                자신
+              </button>
+            </div>
+
+            <span class="hashtag-bar-divider"></span>
+
             <button
               v-for="tag in texts.effectTagTabs"
               :key="tag.key"
-              :class="['filter-tab-btn tag-filter-btn', { active: heroPoolFilter === tag.key }]"
+              :class="['filter-tab-btn tag-filter-btn compact-tag-btn', { active: heroPoolFilter === tag.key }]"
               @click="heroPoolFilter = tag.key"
             >
               {{ tag.label }}
@@ -757,6 +784,8 @@ const {
   isAdmin,
   isSyncingEffects,
   syncCharEffects,
+  effectTargetFilter,
+  selectEffectTarget,
   getEffectGroupPage,
   setEffectGroupPage,
   getPaginatedGroupHeroes,

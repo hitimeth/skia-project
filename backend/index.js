@@ -1185,6 +1185,7 @@ app.get('/api/chars/buff-pool', async (req, res) => {
     const query = `
       SELECT
         ce.effect_code,
+        ce.target_code,  -- 👈 여기 끝에 쉼표(,)가 빠져 있으면 바로 다음 줄 COALESCE에서 에러가 납니다
         COALESCE(cd.code_name, ce.effect_code) AS effect_code_name,
         COALESCE(cd.code_name_short, cd.code_name, ce.effect_code) AS effect_code_name_short,
         gc.effect_type,
@@ -1205,12 +1206,6 @@ app.get('/api/chars/buff-pool', async (req, res) => {
       LEFT JOIN public.skia_group_code gc
         ON cd.code_group = gc.code_group
       WHERE ce.char_id not like '%_B'
-      AND (
-          ce.target_code = 'TGT02'
-          OR UPPER(TRIM(ce.effect_code)) LIKE 'SDB%'
-          OR UPPER(TRIM(ce.effect_code)) LIKE 'DOT%'
-          OR UPPER(TRIM(ce.effect_code)) LIKE 'CCC%'
-        )
       ORDER BY cd.sort_order ASC NULLS LAST, ce.effect_code ASC, ce.rank_score ASC
     `;
     const result = await pool.query(query);
@@ -1241,10 +1236,13 @@ app.get('/api/chars/buff-pool', async (req, res) => {
       const rawId = row.id ? String(row.id).trim() : '';
       if (!rawId) return;
 
-      if (!currentGroup.heroes.some(h => h.id.toUpperCase() === rawId.toUpperCase())) {
+      const rowTarget = row.target_code ? row.target_code.trim().toUpperCase() : '';
+
+      if (!currentGroup.heroes.some(h => h.id.toUpperCase() === rawId.toUpperCase() && h.target_code === rowTarget)) {
         currentGroup.heroes.push({
           master_id: row.master_id,
           id: rawId,
+          target_code: rowTarget, // 👈 프론트 필터링용
           skill_code: row.skill_code || '',
           name: row.name || '무명',
           is_awk_yn: row.is_awk_yn,
@@ -1647,10 +1645,14 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
     // 2. (effect_code, char_id) 당 최고 수치 대표 스킬 1건 추출 (value_unit 포함)
     const syncQuery = `
       WITH best_char_effects AS (
-        SELECT DISTINCT ON (UPPER(TRIM(b.effect_code)), UPPER(TRIM(b.char_id)))
+        SELECT DISTINCT ON (
+          UPPER(TRIM(b.effect_code)),
+          UPPER(TRIM(b.char_id)),
+          UPPER(TRIM(COALESCE(b.target_code, '')))
+        )
           UPPER(TRIM(b.effect_code)) AS effect_code,
           c.char_id,
-          b.target_code,
+          UPPER(TRIM(COALESCE(b.target_code, ''))) AS target_code,
           b.skill_code,
           COALESCE(NULLIF(b.max_value, 0), b.effect_value, 0) AS best_value,
           COALESCE(NULLIF(TRIM(b.value_unit), ''), '%') AS value_unit
@@ -1660,24 +1662,18 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
         WHERE b.effect_code IS NOT NULL
           AND UPPER(TRIM(c.char_id)) NOT LIKE '%\_B' ESCAPE '\'
           AND (
-            -- 1. 아군 대상 버프만 허용 (자신 버프 TGT01 원천 차단)
-            (
-              UPPER(TRIM(b.target_code)) = 'TGT02'
-              AND (
-                UPPER(TRIM(b.effect_code)) LIKE 'STB%' OR
-                UPPER(TRIM(b.effect_code)) LIKE 'DGB%' OR
-                UPPER(TRIM(b.effect_code)) LIKE 'SYG%' OR
-                UPPER(TRIM(b.effect_code)) LIKE 'UTC%'
-              )
-            )
-            -- 2. 적군 대상 디버프 허용
-            OR UPPER(TRIM(b.effect_code)) LIKE 'SDB%'
-            OR UPPER(TRIM(b.effect_code)) LIKE 'DOT%'
-            OR UPPER(TRIM(b.effect_code)) LIKE 'CCC%'
+            UPPER(TRIM(b.effect_code)) LIKE 'STB%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'DGB%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'DOT%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'SDB%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'CCC%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'SYG%' OR
+            UPPER(TRIM(b.effect_code)) LIKE 'UTC%'
           )
         ORDER BY
           UPPER(TRIM(b.effect_code)),
           UPPER(TRIM(b.char_id)),
+          UPPER(TRIM(COALESCE(b.target_code, ''))),
           COALESCE(NULLIF(b.max_value, 0), b.effect_value, 0) DESC,
           b.skill_code DESC
       ),
@@ -1690,32 +1686,18 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
           best_value,
           value_unit,
           ROW_NUMBER() OVER (
-            PARTITION BY effect_code
+            PARTITION BY effect_code, target_code
             ORDER BY best_value DESC, char_id ASC
           ) AS auto_rank
         FROM best_char_effects
       )
       INSERT INTO public.skia_char_effect (
-        effect_code,
-        char_id,
-        rank_score,
-        target_code,
-        skill_code,
-        effect_value,
-        value_unit,
-        sync_yn
+        effect_code, char_id, rank_score, target_code, skill_code, effect_value, value_unit, sync_yn
       )
       SELECT
-        effect_code,
-        char_id,
-        auto_rank,
-        target_code,
-        skill_code,
-        best_value,
-        value_unit,
-        'Y'
+        effect_code, char_id, auto_rank, target_code, skill_code, best_value, value_unit, 'Y'
       FROM ranked_effects
-      ON CONFLICT (effect_code, char_id) DO NOTHING
+      ON CONFLICT (effect_code, char_id, target_code) DO NOTHING
     `;
 
     const result = await client.query(syncQuery);

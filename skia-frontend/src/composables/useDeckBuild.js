@@ -35,7 +35,16 @@ export function useDeckBuild({
 
   // 오른쪽 영웅 보관함 필터 상태: 'ALL', 'HIGH_LOAD', 'LEGEND+', 'LEGEND' 또는 해시태그 키('CRIT_RES' 등)
   const heroPoolFilter = ref('LEGEND+');
+  const effectTargetFilter = ref('TGT02'); // 'TGT02': 아군(기본), 'TGT01': 자신
   const heroSearchKeyword = ref('');
+
+  const selectEffectTarget = (targetCode) => {
+    effectTargetFilter.value = targetCode;
+    // 현재 등급 탭이거나 대상 구분이 없는 디버프/타격수 탭이면 '#치확&저항'으로 자동 전환
+    if (!isEffectTagMode.value || heroPoolFilter.value === 'DEBUFF' || heroPoolFilter.value === 'HIT_COUNT') {
+      heroPoolFilter.value = 'CRIT_RES';
+    }
+  };
   const teams = ref({ 1: [], 2: [], 3: [], '1_reverse': [] });
   const commonCodes = ref([]);
   const selectedHeroName = ref(null);
@@ -182,7 +191,8 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     return sym ? `[${sym}] ${text}` : text;
   };
 
-  // 해시태그별 그룹화된 영웅 보관함 (오른쪽 패널용 - 수치 포함)
+
+// 해시태그별 그룹화된 영웅 보관함 (오른쪽 패널용 - 아군/자신 필터 및 수치 포함)
   const groupedTagHeroes = computed(() => {
     if (!isEffectTagMode.value) return [];
     const query = heroSearchKeyword.value.trim().toLowerCase();
@@ -217,6 +227,8 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
           g.heroes.push({
             id: String(heroId),
             name: heroName,
+            target_code: row.target_code || row.targetCode || '',
+            skill_code: row.skill_code || row.skillCode || '',
             color: row.color || undefined,
             effectValue: formatEffectVal(row.effect_value ?? row.effectValue, row.value_unit ?? row.valueUnit)
           });
@@ -237,23 +249,37 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
 
         if (tagKey !== heroPoolFilter.value) return null;
 
-        const normalizedHeroes = (group.heroes || []).map(h => {
-          const baseVal =
-            h.effectValue ||
-            formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit);
-          const skillCode = h.skill_code || h.skillCode || '';
+        // #디버프(DEBUFF)와 #타격수(HIT_COUNT)는 대상(아군/자신) 구분 없이 전체 표시
+        const applyTargetFilter = tagKey !== 'DEBUFF' && tagKey !== 'HIT_COUNT';
 
-          return {
-            ...h,
-            id: String(h.id || h.char_id || h.charId),
-            name: h.name || h.char_name || h.charName || '',
-            skill_code: skillCode,
-            effectValue: formatBuffEffectValue({
-              effectValue: baseVal,
-              skill_code: skillCode
-            })
-          };
-        });
+        const normalizedHeroes = (group.heroes || [])
+          .filter(h => {
+            if (!applyTargetFilter) return true;
+            const tCode = String(h.target_code || h.targetCode || '').trim().toUpperCase();
+            if (!tCode) return true;
+
+            if (effectTargetFilter.value === 'TGT02') {
+              return tCode === 'TGT02'; // 🛡️ 아군만 표시
+            }
+            return tCode !== 'TGT02';   // 👤 자신(TGT01, TPC02 등)만 표시
+          })
+          .map(h => {
+            const baseVal =
+              h.effectValue ||
+              formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit);
+            const skillCode = h.skill_code || h.skillCode || '';
+
+            return {
+              ...h,
+              id: String(h.id || h.char_id || h.charId),
+              name: h.name || h.char_name || h.charName || '',
+              skill_code: skillCode,
+              effectValue: formatBuffEffectValue({
+                effectValue: baseVal,
+                skill_code: skillCode
+              })
+            };
+          });
 
         const isEffectMatched = effectName.toLowerCase().includes(query) || effectNameShort.toLowerCase().includes(query);
         const matchedHeroes = normalizedHeroes.filter(h =>
@@ -1478,6 +1504,8 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     getBuffsByCategory,
     getEffectGroupPage,
     setEffectGroupPage,
+    effectTargetFilter,
+    selectEffectTarget,
     getPaginatedGroupHeroes,
     getEffectGroupTotalPages
   };

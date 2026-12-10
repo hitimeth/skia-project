@@ -571,6 +571,82 @@
   padding: 20px 0;
 }
 
+/* 한 줄 정렬 및 가로 공간 최적화 */
+.single-line-hashtag-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.single-line-hashtag-bar::-webkit-scrollbar {
+  display: none;
+}
+/* 아군 / 자신 세그먼트 캡슐 컨테이너 */
+.target-segment-group {
+  display: inline-flex;
+  align-items: center;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 5px;
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.target-seg-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px !important;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+/* 아군 활성 상태 (에메랄드 그린) */
+.target-seg-btn.target-ally:hover {
+  color: #34d399;
+}
+.target-seg-btn.target-ally.active {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+/* 자신 활성 상태 (앰버 골드) */
+.target-seg-btn.target-self:hover {
+  color: #fbbf24;
+}
+.target-seg-btn.target-self.active {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+/* 세로 구분선 */
+.hashtag-bar-divider {
+  width: 1px;
+  height: 14px;
+  background: #334155;
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* 해시태그 버튼 컴팩트 사이즈 (기존 10px 통일) */
+.compact-tag-btn {
+  padding: 3px 6px !important;
+  font-size: 10px !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ===================================================
    5. 하단 실시간 분석 현황판 (Bottom Status Zone)
    =================================================== */
