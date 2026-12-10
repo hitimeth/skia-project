@@ -1205,6 +1205,12 @@ app.get('/api/chars/buff-pool', async (req, res) => {
       LEFT JOIN public.skia_group_code gc
         ON cd.code_group = gc.code_group
       WHERE ce.char_id not like '%_B'
+      AND (
+          ce.target_code = 'TGT02'
+          OR UPPER(TRIM(ce.effect_code)) LIKE 'SDB%'
+          OR UPPER(TRIM(ce.effect_code)) LIKE 'DOT%'
+          OR UPPER(TRIM(ce.effect_code)) LIKE 'CCC%'
+        )
       ORDER BY cd.sort_order ASC NULLS LAST, ce.effect_code ASC, ce.rank_score ASC
     `;
     const result = await pool.query(query);
@@ -1652,23 +1658,22 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
         INNER JOIN public.skia_char c
           ON UPPER(TRIM(b.char_id)) = UPPER(TRIM(c.char_id))
         WHERE b.effect_code IS NOT NULL
-          AND UPPER(TRIM(c.char_id)) NOT LIKE '%\\_B' ESCAPE '\\'
+          AND UPPER(TRIM(c.char_id)) NOT LIKE '%\_B' ESCAPE '\'
           AND (
-            b.target_code = 'TGT02'
-            OR UPPER(TRIM(b.effect_code)) LIKE 'STB%'
-            OR UPPER(TRIM(b.effect_code)) LIKE 'DGB%'
+            -- 1. 아군 대상 버프만 허용 (자신 버프 TGT01 원천 차단)
+            (
+              UPPER(TRIM(b.target_code)) = 'TGT02'
+              AND (
+                UPPER(TRIM(b.effect_code)) LIKE 'STB%' OR
+                UPPER(TRIM(b.effect_code)) LIKE 'DGB%' OR
+                UPPER(TRIM(b.effect_code)) LIKE 'SYG%' OR
+                UPPER(TRIM(b.effect_code)) LIKE 'UTC%'
+              )
+            )
+            -- 2. 적군 대상 디버프 허용
             OR UPPER(TRIM(b.effect_code)) LIKE 'SDB%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'DOT%'
             OR UPPER(TRIM(b.effect_code)) LIKE 'CCC%'
-          )
-          AND (
-            UPPER(TRIM(b.effect_code)) LIKE 'STB%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'DGB%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'DOT%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'SDB%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'CCC%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'SYG%' OR
-            UPPER(TRIM(b.effect_code)) LIKE 'UTC%'
           )
         ORDER BY
           UPPER(TRIM(b.effect_code)),
