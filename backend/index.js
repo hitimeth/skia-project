@@ -147,7 +147,7 @@ app.post('/api/login', async (req, res) => {
         success: false,
         isLocked: true,
         failCount: recentFailCount,
-        message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+        message: '현재 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
       });
     }
 
@@ -169,14 +169,14 @@ app.post('/api/login', async (req, res) => {
           success: false,
           isLocked: true,
           failCount: nextFailCount,
-          message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+          message: '현재 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
         });
       }
 
       return res.status(401).json({
         success: false,
         failCount: nextFailCount,
-        message: `존재하지 않는 아이디입니다. (현재 IP 10분 내 ${nextFailCount}/10회 실패)`
+        message: `존재하지 않는 아이디입니다. (현재 10분 내 ${nextFailCount}/10회 실패)`
       });
     }
 
@@ -208,14 +208,14 @@ app.post('/api/login', async (req, res) => {
           success: false,
           isLocked: true,
           failCount: nextFailCount,
-          message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+          message: '현재 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
         });
       }
 
       return res.status(401).json({
         success: false,
         failCount: nextFailCount,
-        message: `비밀번호가 일치하지 않습니다. (현재 IP 10분 내 ${nextFailCount}/10회 실패)`
+        message: `비밀번호가 일치하지 않습니다. (현재 10분 내 ${nextFailCount}/10회 실패)`
       });
     }
 
