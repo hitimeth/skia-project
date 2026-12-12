@@ -103,32 +103,134 @@ app.get('/api/decks', async (req, res) => {
   }
 });
 
-// 📡 로그인 라우트 (정상 유지)
+// 📡 로그인 라우트 (동일 IP 기준 10분 내 10회 실패 시 일시 잠금)
 app.post('/api/login', async (req, res) => {
   const { user_id, password } = req.body;
-  try {
-    const queryText = 'SELECT * FROM member WHERE user_id = $1';
-    const result = await pool.query(queryText, [user_id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(401).json({ success: false, message: '존재하지 않는 아이디입니다.' });
+  const cleanUserId = (user_id || '').trim();
+
+  // Nginx 리버스 프록시 환경에서 실제 클라이언트 IP 추출
+  const ipAddress = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const userAgent = req.headers['user-agent'] || '';
+
+  const writeLoginLog = async (targetUserId, status, reason = null) => {
+    try {
+      await pool.query(
+        `INSERT INTO public.skia_login_log (user_id, login_at, login_status, fail_reason, ip_address, user_agent)
+         VALUES ($1, NOW() AT TIME ZONE 'Asia/Seoul', $2, $3, $4, $5)`,
+        [targetUserId || 'UNKNOWN', status, reason, ipAddress, userAgent]
+      );
+    } catch (logErr) {
+      console.error('로그인 이력 기록 에러:', logErr);
     }
-    
-    const user = result.rows[0];
-    if (user.password !== password) {
-      return res.status(401).json({ success: false, message: '비밀번호가 일치하지 않습니다.' });
+  };
+
+  try {
+    // 1. 해당 IP의 최근 10분 이내(& 해당 IP의 마지막 로그인 성공 이후) 실패 횟수 조회
+    const failCheckQuery = `
+      SELECT COUNT(*)::int AS recent_fail_count
+      FROM public.skia_login_log
+      WHERE ip_address = $1
+        AND login_status = 'FAIL'
+        AND login_at >= (NOW() AT TIME ZONE 'Asia/Seoul') - INTERVAL '10 minutes'
+        AND login_at > COALESCE(
+          (SELECT MAX(login_at) FROM public.skia_login_log WHERE ip_address = $1 AND login_status = 'SUCCESS'),
+          '1970-01-01'::timestamp
+        )
+    `;
+    const failCheckRes = await pool.query(failCheckQuery, [ipAddress]);
+    const recentFailCount = failCheckRes.rows[0].recent_fail_count;
+
+    // 이미 해당 IP가 10분 내 10회 이상 실패 상태라면 DB 회원 조회 전에 즉시 차단
+    if (recentFailCount >= 10) {
+      await writeLoginLog(cleanUserId, 'LOCKED', 'IP_TOO_MANY_ATTEMPTS');
+      return res.status(423).json({
+        success: false,
+        isLocked: true,
+        failCount: recentFailCount,
+        message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+      });
     }
 
-    // 🎯 한국 시간(Asia/Seoul)으로 로그인 타임스탬프 저장
-    await pool.query(
-      "INSERT INTO skia_login_log (user_id, login_at) VALUES ($1, NOW() AT TIME ZONE 'Asia/Seoul')",
-      [user.user_id]
-    );
+    // 2. 아이디 조회
+    const result = await pool.query('SELECT * FROM member WHERE user_id = $1', [cleanUserId]);
+
+    if (result.rows.length === 0) {
+      const nextFailCount = recentFailCount + 1;
+      const isNowLocked = nextFailCount >= 10;
+
+      await writeLoginLog(
+        cleanUserId,
+        isNowLocked ? 'LOCKED' : 'FAIL',
+        isNowLocked ? 'IP_TOO_MANY_ATTEMPTS' : 'USER_NOT_FOUND'
+      );
+
+      if (isNowLocked) {
+        return res.status(423).json({
+          success: false,
+          isLocked: true,
+          failCount: nextFailCount,
+          message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+        });
+      }
+
+      return res.status(401).json({
+        success: false,
+        failCount: nextFailCount,
+        message: `존재하지 않는 아이디입니다. (현재 IP 10분 내 ${nextFailCount}/10회 실패)`
+      });
+    }
+
+    const user = result.rows[0];
+
+    // 3. 관리자가 수동으로 비활성화(아이디 교체 완료 등)한 계정 확인
+    if (user.is_active === false) {
+      await writeLoginLog(user.user_id, 'LOCKED', 'INACTIVE_ACCOUNT');
+      return res.status(423).json({
+        success: false,
+        isLocked: true,
+        message: '사용이 중지된 아이디입니다. 변경된 아이디를 확인해 주세요.'
+      });
+    }
+
+    // 4. 비밀번호 검증
+    if (user.password !== password) {
+      const nextFailCount = recentFailCount + 1;
+      const isNowLocked = nextFailCount >= 10;
+
+      await writeLoginLog(
+        user.user_id,
+        isNowLocked ? 'LOCKED' : 'FAIL',
+        isNowLocked ? 'IP_TOO_MANY_ATTEMPTS' : 'WRONG_PASSWORD'
+      );
+
+      if (isNowLocked) {
+        return res.status(423).json({
+          success: false,
+          isLocked: true,
+          failCount: nextFailCount,
+          message: '현재 IP에서 10분 이내 로그인 10회 실패로 일시 차단되었습니다. 10분 후 다시 시도해 주세요.'
+        });
+      }
+
+      return res.status(401).json({
+        success: false,
+        failCount: nextFailCount,
+        message: `비밀번호가 일치하지 않습니다. (현재 IP 10분 내 ${nextFailCount}/10회 실패)`
+      });
+    }
+
+    // 5. 로그인 성공 기록 (이 시점 이후로 해당 IP의 실패 카운트 자동 리셋)
+    await writeLoginLog(user.user_id, 'SUCCESS', null);
 
     res.json({
       success: true,
       message: '로그인에 성공했습니다.',
-      user: { user_id: user.user_id, name: user.name, email: user.email, role: user.role }
+      user: {
+        user_id: user.user_id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
     });
   } catch (err) {
     console.error('로그인 DB 조회 및 이력 저장 에러:', err);
