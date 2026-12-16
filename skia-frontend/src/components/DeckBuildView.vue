@@ -508,8 +508,9 @@
               </div>
 
               <!-- 오른쪽: 영웅 카드 1줄 + 하단 ㅡ ㅡ ㅡ 미니 네비게이터 -->
+<!-- 오른쪽: 영웅 카드 1줄 + 하단 ㅡ ㅡ ㅡ 미니 네비게이터 -->
               <div class="buff-group-content-col">
-                <div class="right-group-hero-grid">
+                <div v-if="getPaginatedGroupHeroes(group).length > 0" class="right-group-hero-grid">
                   <div 
                     v-for="hero in getPaginatedGroupHeroes(group)" 
                     :key="`${hero.id}-${hero.skill_code || ''}`"
@@ -528,6 +529,11 @@
                     <span class="hero-mini-name">{{ hero.name }}</span>
                     <span v-if="hero.effectValue" class="hero-mini-val">{{ formatBuffEffectValue(hero) }}</span>
                   </div>
+                </div>
+
+                <!-- 해당 조건의 영웅이 0명일 때 표시되는 빈 상태 안내 -->
+                <div v-else class="empty-group-hero-text" style="color: #64748b; font-size: 12px; padding: 10px 4px;">
+                  해당 영웅 없음
                 </div>
 
                 <!-- 영웅이 1페이지를 초과할 때만 표시되는 ㅡ ㅡ ㅡ 미니 인디케이터 -->

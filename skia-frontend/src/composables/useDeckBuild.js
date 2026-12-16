@@ -53,11 +53,13 @@ export function useDeckBuild({
   const draggingCameraTeam = ref(null);
   const localCameraGridPositions = ref({});
   const cameraPositions = ref({});
+// =========================================================================
+  // 🏷️ 코드 기반 해시태그(8종) 명확한 분류 헬퍼
+  // =========================================================================
+  const STB_CRIT_RES_CODES = new Set(['STB07', 'STB09', 'STB10', 'STB17', 'STB13', 'STB18', 'STB19', 'STB11']);
+  const STB_DAMAGE_CODES = new Set(['STB08', 'STB22', 'STB16', 'STB21', 'STB12', 'STB24', 'STB20', 'STB14']);
 
-  // =========================================================================
-  // 🏷️ 코드 접두사 + 약어 기반 해시태그(7종) 분류 헬퍼
-  // =========================================================================
-const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
+  const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     const code = String(effectCode || '').trim().toUpperCase();
     const text = `${shortName} ${fullName}`.trim();
 
@@ -68,14 +70,14 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
     if (code.startsWith('SDB')) return 'DEBUFF'; // #디버프
     if (code.startsWith('UTC')) return 'UTIL'; // #유틸
 
-    // STB (아군 스탯 버프): 치확&저항 / 피해 / 이외
+    // STB (스탯 버프): 코드 번호 기준으로 명확하게 3분할
     if (code.startsWith('STB')) {
-      if (text.includes('확') || text.includes('저')) return 'CRIT_RES'; // #치확&저항
-      if (text.includes('피')) return 'DAMAGE'; // #피해
-      return 'ETC'; // #이외
+      if (STB_CRIT_RES_CODES.has(code)) return 'CRIT_RES'; // #치확&저항
+      if (STB_DAMAGE_CODES.has(code)) return 'DAMAGE';     // #피해 (STB08 치명타 피해 포함)
+      return 'ETC';                                        // #이외
     }
 
-    // 코드가 비어있거나 예외 코드인 경우 텍스트 기반 폴백
+    // 예외 코드 폴백
     if (text.includes('확') || text.includes('저')) return 'CRIT_RES';
     if (text.includes('피')) return 'DAMAGE';
     return 'ETC';
@@ -192,11 +194,10 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
   };
 
 
-// 해시태그별 그룹화된 영웅 보관함 (오른쪽 패널용 - 아군/자신 필터 및 수치 포함)
+// 해시태그별 그룹화된 영웅 보관함 (오른쪽 패널용 - 영웅이 0명인 효과도 숨기지 않고 항상 표시)
   const groupedTagHeroes = computed(() => {
     if (!isEffectTagMode.value) return [];
     const query = heroSearchKeyword.value.trim().toLowerCase();
-    if (!buffHeroPool.value || buffHeroPool.value.length === 0) return [];
 
     const formatEffectVal = (rawVal, rawUnit) => {
       if (rawVal === null || rawVal === undefined || rawVal === '') return '';
@@ -208,19 +209,36 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
       return `${num}${unit}`;
     };
 
-    let pool = buffHeroPool.value;
+    // 1. 마스터 코드 목록을 기준으로 모든 효과 그룹의 뼈대(빈 배열 포함)를 먼저 생성
+    const map = new Map();
+    MASTER_ALL_EFFECT_CODES.forEach(code => {
+      const upperCode = String(code).trim().toUpperCase();
+      const shortName = getCodeName(upperCode);
+      map.set(upperCode, {
+        effectCode: upperCode,
+        effectName: shortName,
+        effectNameShort: shortName,
+        effectType: '',
+        heroes: []
+      });
+    });
+
+    // 2. 서버에서 불러온 buffHeroPool 데이터를 각 코드 그룹에 채워 넣기
+    const pool = buffHeroPool.value || [];
     if (pool.length > 0 && !Array.isArray(pool[0].heroes)) {
-      const map = new Map();
       pool.forEach(row => {
-        const code = String(row.effect_code || row.effectCode || row.code_id || row.code || '').trim();
-        const name = row.effect_name || row.effectName || row.code_name || row.name || '';
+        const code = String(row.effect_code || row.effectCode || row.code_id || row.code || '').trim().toUpperCase();
+        if (!code) return;
+        const name = row.effect_name || row.effectName || row.code_name || row.name || getCodeName(code);
         const shortName = row.effect_name_short || row.effectNameShort || row.code_name_short || name;
-        const type = row.effect_type || row.type || '';
 
         if (!map.has(code)) {
-          map.set(code, { effectCode: code, effectName: name, effectNameShort: shortName, effectType: type, heroes: [] });
+          map.set(code, { effectCode: code, effectName: name, effectNameShort: shortName, effectType: row.effect_type || '', heroes: [] });
         }
         const g = map.get(code);
+        if (name) g.effectName = name;
+        if (shortName) g.effectNameShort = shortName;
+
         const heroId = row.char_id || row.charId || row.id;
         const heroName = row.char_name || row.charName || row.name || '';
         if (heroId) {
@@ -234,22 +252,33 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
           });
         }
       });
-      pool = Array.from(map.values());
+    } else {
+      pool.forEach(group => {
+        const code = String(group.effectCode || group.effect_code || group.code_id || group.code || group.id || '').trim().toUpperCase();
+        if (!code) return;
+        if (!map.has(code)) {
+          map.set(code, {
+            effectCode: code,
+            effectName: group.effectName || getCodeName(code),
+            effectNameShort: group.effectNameShort || getCodeName(code),
+            heroes: []
+          });
+        }
+        const g = map.get(code);
+        g.heroes = [...(group.heroes || [])];
+      });
     }
 
-    return pool
+    // 3. 현재 선택된 해시태그만 추려내고, 영웅이 0명이어도 제거하지 않고 유지
+    return Array.from(map.values())
       .map(group => {
-        const code = String(
-          group.effectCode || group.effect_code || group.code_id || group.code || group.id || ''
-        ).trim().toUpperCase();
-
-        const effectName = group.effectName || group.effect_name || group.code_name || group.name || getCodeName(code) || '';
-        const effectNameShort = group.effectNameShort || group.effect_name_short || group.code_name_short || getCodeName(code) || effectName;
+        const code = group.effectCode;
+        const effectName = group.effectName || getCodeName(code) || code;
+        const effectNameShort = group.effectNameShort || getCodeName(code) || effectName;
         const tagKey = classifyEffectTag(code, effectNameShort, effectName);
 
         if (tagKey !== heroPoolFilter.value) return null;
 
-        // #디버프(DEBUFF)와 #타격수(HIT_COUNT)는 대상(아군/자신) 구분 없이 전체 표시
         const applyTargetFilter = tagKey !== 'DEBUFF' && tagKey !== 'HIT_COUNT';
 
         const normalizedHeroes = (group.heroes || [])
@@ -257,48 +286,37 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
             if (!applyTargetFilter) return true;
             const tCode = String(h.target_code || h.targetCode || '').trim().toUpperCase();
             if (!tCode) return true;
-
-            if (effectTargetFilter.value === 'TGT02') {
-              return tCode === 'TGT02'; // 🛡️ 아군만 표시
-            }
-            return tCode !== 'TGT02';   // 👤 자신(TGT01, TPC02 등)만 표시
+            return effectTargetFilter.value === 'TGT02' ? tCode === 'TGT02' : tCode !== 'TGT02';
           })
           .map(h => {
-            const baseVal =
-              h.effectValue ||
-              formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit);
+            const baseVal = h.effectValue || formatEffectVal(h.effect_value ?? h.effectValue, h.value_unit ?? h.valueUnit);
             const skillCode = h.skill_code || h.skillCode || '';
-
             return {
               ...h,
               id: String(h.id || h.char_id || h.charId),
               name: h.name || h.char_name || h.charName || '',
               skill_code: skillCode,
-              effectValue: formatBuffEffectValue({
-                effectValue: baseVal,
-                skill_code: skillCode
-              })
+              effectValue: formatBuffEffectValue({ effectValue: baseVal, skill_code: skillCode })
             };
           });
 
-        const isEffectMatched = effectName.toLowerCase().includes(query) || effectNameShort.toLowerCase().includes(query);
-        const matchedHeroes = normalizedHeroes.filter(h =>
-          h.name.toLowerCase().includes(query)
-        );
-
-        if (query && !isEffectMatched && matchedHeroes.length === 0) return null;
-        const heroesToDisplay = (query && !isEffectMatched) ? matchedHeroes : normalizedHeroes;
+        // 검색어가 있을 때만 검색 조건 적용 (검색어 없으면 빈 그룹도 전부 표시)
+        if (query) {
+          const isEffectMatched = effectName.toLowerCase().includes(query) || effectNameShort.toLowerCase().includes(query);
+          const matchedHeroes = normalizedHeroes.filter(h => h.name.toLowerCase().includes(query));
+          if (!isEffectMatched && matchedHeroes.length === 0) return null;
+          return { ...group, effectName, effectNameShort, tagKey, heroes: isEffectMatched ? normalizedHeroes : matchedHeroes };
+        }
 
         return {
           ...group,
-          effectCode: code,
           effectName,
           effectNameShort,
           tagKey,
-          heroes: heroesToDisplay
+          heroes: normalizedHeroes
         };
       })
-      .filter(group => group && group.heroes && group.heroes.length > 0);
+      .filter(Boolean); // ✅ heroes.length > 0 조건 제거: 빈 그룹도 숨기지 않음
   });
 
   const fetchCommonCodes = async () => {
@@ -944,8 +962,8 @@ const classifyEffectTag = (effectCode, shortName = '', fullName = '') => {
   // =========================================================================
   const MASTER_ALL_EFFECT_CODES = [
     // 치확&저항 (STB)
-    'STB07', 'STB09', 'STB10', 'STB17', 'STB13', 'STB18', 'STB19', 'STB11',
-    // 피해 (STB + DOT)
+    'STB07','STB09', 'STB10', 'STB17', 'STB13', 'STB18', 'STB19', 'STB11',
+    // 피해 (STB + DOT) -> STB07 추가 (누락된 STB 코드가 있다면 여기 추가)
     'STB08', 'STB22', 'STB12', 'STB24', 'STB16', 'STB21', 'STB14', 'STB20',
     'DOT01', 'DOT02', 'DOT03', 'DOT04', 'DOT05', 'DOT06',
     // 이외 (STB)
