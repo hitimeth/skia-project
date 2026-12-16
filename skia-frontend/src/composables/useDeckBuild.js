@@ -66,7 +66,7 @@ export function useDeckBuild({
     if (code.startsWith('HIT_')) return 'HIT_COUNT'; // #타격수
     if (code.startsWith('DGB')) return 'DMG_DEALT'; // #피해량
     if (code.startsWith('CCC') || code.startsWith('SYG')) return 'CC_SYNERGY'; // #CC&시너지
-    if (code.startsWith('DOT')) return 'DAMAGE'; // #피해
+    if (code.startsWith('DOT')) return 'DEBUFF'; // #피해
     if (code.startsWith('SDB')) return 'DEBUFF'; // #디버프
     if (code.startsWith('UTC')) return 'UTIL'; // #유틸
 
@@ -965,7 +965,6 @@ export function useDeckBuild({
     'STB07','STB09', 'STB10', 'STB17', 'STB13', 'STB18', 'STB19', 'STB11',
     // 피해 (STB + DOT) -> STB07 추가 (누락된 STB 코드가 있다면 여기 추가)
     'STB08', 'STB22', 'STB12', 'STB24', 'STB16', 'STB21', 'STB14', 'STB20',
-    'DOT01', 'DOT02', 'DOT03', 'DOT04', 'DOT05', 'DOT06',
     // 이외 (STB)
     'STB01', 'STB25', 'STB02', 'STB28', 'STB15', 'STB27', 'STB03', 'STB04', 'STB05', 'STB26', 'STB06', 'STB23',
     // 피해량 (DGB)
@@ -977,6 +976,7 @@ export function useDeckBuild({
     'CCC01', 'CCC02', 'CCC03', 'CCC04', 'CCC05', 'CCC06', 'CCC07', 'CCC08',
     'CCC09', 'CCC10', 'CCC11', 'CCC12', 'CCC13', 'CCC14', 'CCC15',
     // 디버프 (SDB)
+    'DOT01', 'DOT02', 'DOT03', 'DOT04', 'DOT05', 'DOT06',
     'SDB08', 'SDB09', 'SDB12', 'SDB10', 'SDB24', 'SDB11', 'SDB07', 'SDB04', 'SDB13',
     'SDB19', 'SDB05', 'SDB16', 'SDB03', 'SDB06', 'SDB14', 'SDB21', 'SDB20', 'SDB17',
     'SDB02', 'SDB22', 'SDB15', 'SDB18', 'SDB23', 'SDB25', 'SDB30',
