@@ -1323,7 +1323,7 @@ export function useDeckBuild({
     effectGroupPages.value = {};
   });
 
-  const LEGEND_MAIN_CODE = 'JXKWCAJVKBKOKEJHKQGYJSJQBCJYKZLAKKBUCCHKKUJFAV';
+  const LEGEND_MAIN_CODE = 'JXKWCAJVKBKOKEJHKQGYJSJQBCJYKZLAKKBUCCHKKUJFHWKMAV';
   const legendMainIds = LEGEND_MAIN_CODE.match(/.{1,2}/g) || [];
   const legendMainOrder = new Map(legendMainIds.map((id, idx) => [id, idx]));
 
