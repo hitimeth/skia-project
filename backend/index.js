@@ -1307,7 +1307,7 @@ app.get('/api/chars/buff-pool', async (req, res) => {
         ON UPPER(TRIM(ce.effect_code)) = UPPER(TRIM(cd.code_id))
       LEFT JOIN public.skia_group_code gc
         ON cd.code_group = gc.code_group
-      WHERE ce.char_id not like '%_B'
+      WHERE ce.char_id not like '%\_B'
       ORDER BY cd.sort_order ASC NULLS LAST, ce.effect_code ASC, ce.rank_score ASC
     `;
     const result = await pool.query(query);
