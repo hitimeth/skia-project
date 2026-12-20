@@ -1307,7 +1307,7 @@ app.get('/api/chars/buff-pool', async (req, res) => {
         ON UPPER(TRIM(ce.effect_code)) = UPPER(TRIM(cd.code_id))
       LEFT JOIN public.skia_group_code gc
         ON cd.code_group = gc.code_group
-      WHERE ce.char_id not like '%\_B'
+      WHERE ce.char_id NOT LIKE '%\\_B' ESCAPE '\\'
       ORDER BY cd.sort_order ASC NULLS LAST, ce.effect_code ASC, ce.rank_score ASC
     `;
     const result = await pool.query(query);
@@ -1718,7 +1718,7 @@ app.get('/api/chars/recent', async (req, res) => {
       FROM public.skia_char
       WHERE reg_date IS NOT NULL
         AND TRIM(reg_date) <> ''
-        AND char_id not like '%_B%'
+        AND char_id NOT LIKE '%\\_B' ESCAPE '\\'
       GROUP BY char_id
       ORDER BY latest_reg_date DESC, char_id DESC
       LIMIT 5
@@ -1762,7 +1762,7 @@ app.post('/api/admin/sync-char-effects', async (req, res) => {
         INNER JOIN public.skia_char c
           ON UPPER(TRIM(b.char_id)) = UPPER(TRIM(c.char_id))
         WHERE b.effect_code IS NOT NULL
-          AND UPPER(TRIM(c.char_id)) NOT LIKE '%\_B' ESCAPE '\'
+          AND UPPER(TRIM(c.char_id)) NOT LIKE '%\\_B' ESCAPE '\\'
           AND (
             UPPER(TRIM(b.effect_code)) LIKE 'STB%' OR
             UPPER(TRIM(b.effect_code)) LIKE 'DGB%' OR
